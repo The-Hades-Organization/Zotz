@@ -15,7 +15,7 @@ use crate::layout::{
     Emitted, FieldStep, Kind, Layout, Step, classify, describe, hex_literal, is_number_width, layouts, snake, unique,
 };
 use crate::simulator::GeneratedFile;
-use crate::text::{code_span, is_unprintable, one_line, prose};
+use crate::text::{code_span, is_unprintable, one_line};
 
 /// Opções de `emit kaitai`.
 #[derive(Debug, Clone, Default)]
@@ -486,7 +486,7 @@ impl Builder<'_> {
                 .map(|field| {
                     format!(
                         "{} (offset {}, width {})",
-                        prose(&field.name),
+                        bare_name(&field.name),
                         field.offset,
                         field.width
                     )
@@ -539,7 +539,7 @@ impl Builder<'_> {
                         encoding: KsyEncoding::Utf8,
                         size: KsySize::Eos,
                     },
-                    Some(&body_doc(body)),
+                    Some(&body_doc(body, bare_name)),
                 )),
                 Step::Rest => seq.push(plain(
                     "rest",
@@ -759,14 +759,15 @@ fn enum_values(values: &[u64]) -> Vec<(u64, String)> {
     values.iter().map(|value| (*value, format!("v_{value}"))).collect()
 }
 
-pub(crate) fn body_doc(body: &MessageBody) -> String {
+/// The schema of a JSON body in a sentence; `name` writes each path the way the output needs.
+pub(crate) fn body_doc(body: &MessageBody, name: fn(&str) -> String) -> String {
     let fields = body.schema.json_fields();
     let listed: Vec<String> = fields
         .iter()
         .map(|field| {
             format!(
                 "{}: {}{}",
-                prose(&field.path),
+                name(&field.path),
                 field.json_type.as_str(),
                 if field.optional { "?" } else { "" }
             )
@@ -794,15 +795,24 @@ fn quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', "''"))
 }
 
+/// A name in the middle of a `doc`, without backticks. [`quote_doc`] takes care of the rest.
+fn bare_name(text: &str) -> String {
+    text.replace('`', "'")
+}
+
 /// A `doc` value. The Kaitai compiler copies it into comments and docstrings of the language it generates, so the text
-/// must not close those either: no `*/`, no double quotes, no backslash.
+/// must not close those either: no `*/`, `]#` (Nim), double quote or backslash. Its HTML target copies the text as
+/// markup, and a `<` before a space opens no tag.
 fn quote_doc(text: &str) -> String {
     // Each pass only adds spaces, so none of them brings a new `*/` together.
     let inert = one_line(text)
         .replace('\\', "/")
         .replace('"', "'")
         .replace("*/", "* /")
-        .replace("/*", "/ *");
+        .replace("/*", "/ *")
+        .replace("]#", "] #")
+        .replace("#[", "# [")
+        .replace('<', "< ");
     quote(&inert)
 }
 

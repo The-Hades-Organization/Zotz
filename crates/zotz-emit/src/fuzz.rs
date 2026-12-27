@@ -45,7 +45,15 @@ pub struct FuzzOptions {
 pub enum FuzzError {
     NoMessage,
     MaxDepth(usize),
+    /// A field ends after [`MAX_MESSAGE_BYTES`]: the grammar has one symbol per byte.
+    MessageTooLong {
+        message: String,
+        bytes: usize,
+    },
 }
+
+/// Longest message the grammar describes.
+const MAX_MESSAGE_BYTES: usize = 1024 * 1024;
 
 impl std::fmt::Display for FuzzError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -56,6 +64,11 @@ impl std::fmt::Display for FuzzError {
                 "--max-depth {value} is outside {} to {}",
                 FUZZ_MAX_DEPTH_RANGE.start(),
                 FUZZ_MAX_DEPTH_RANGE.end()
+            ),
+            Self::MessageTooLong { message, bytes } => write!(
+                f,
+                "message type {message:?} has a field that ends at byte {bytes}, above the {MAX_MESSAGE_BYTES} this \
+                 output supports"
             ),
         }
     }
@@ -200,6 +213,19 @@ pub fn generate_fuzz(spec: &Spec, options: &FuzzOptions) -> Result<Emitted, Fuzz
         .collect();
     if selected.is_empty() {
         return Err(FuzzError::NoMessage);
+    }
+    for layout in &selected {
+        let fields = &layout.message.fields;
+        let bytes = fields
+            .iter()
+            .map(|field| field.offset.saturating_add(field.width))
+            .max();
+        if let Some(bytes) = bytes.filter(|bytes| *bytes > MAX_MESSAGE_BYTES) {
+            return Err(FuzzError::MessageTooLong {
+                message: layout.message.id.clone(),
+                bytes,
+            });
+        }
     }
 
     let mut builder = Builder {

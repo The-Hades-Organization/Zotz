@@ -6,7 +6,8 @@
 use std::fmt::Write as _;
 
 /// Characters that end a line in some target language, that its compiler refuses in a comment, or that change how the
-/// text around them is shown: controls, line and paragraph separators, direction marks and invisible characters.
+/// text around them is shown: controls, line and paragraph separators, direction marks and invisible characters. The
+/// two joiners (U+200C, U+200D) stay: words of several scripts and emoji are written with them.
 pub(crate) fn is_unprintable(character: char) -> bool {
     character.is_control()
         || matches!(
@@ -14,7 +15,8 @@ pub(crate) fn is_unprintable(character: char) -> bool {
             '\u{ad}'
                 | '\u{61c}'
                 | '\u{180e}'
-                | '\u{200b}'..='\u{200f}'
+                | '\u{200b}'
+                | '\u{200e}'..='\u{200f}'
                 | '\u{2028}'..='\u{202e}'
                 | '\u{2060}'..='\u{206f}'
                 | '\u{feff}'
@@ -46,9 +48,22 @@ pub(crate) fn code_span(text: &str) -> String {
     format!("`{}`", one_line(text).replace('`', "'"))
 }
 
-/// The text in a Markdown sentence, outside backticks: neither HTML nor a code span can start in it.
+/// The text in a Markdown sentence, outside backticks: no HTML, code span, link or image can start in it, and an address
+/// does not become a link by itself.
 pub(crate) fn prose(text: &str) -> String {
-    one_line(text).replace('`', "'").replace('<', "&lt;")
+    let mut out = String::with_capacity(text.len());
+    for character in one_line(text).chars() {
+        match character {
+            '`' => out.push('\''),
+            '<' => out.push_str("&lt;"),
+            '\\' | '[' | ']' => {
+                out.push('\\');
+                out.push(character);
+            }
+            other => out.push(other),
+        }
+    }
+    out.replace("://", ":\\//").replace("www.", "www\\.")
 }
 
 #[cfg(test)]
@@ -57,7 +72,14 @@ mod tests {
 
     #[test]
     fn plain_names_do_not_change() {
-        for name in ["to_device.op_0x01", "Get Item", "$.rows[].id", "leitura/ação", "読む"] {
+        for name in [
+            "to_device.op_0x01",
+            "Get Item",
+            "$.rows.id",
+            "leitura/ação",
+            "読む",
+            "می\u{200c}خواهم",
+        ] {
             assert_eq!(one_line(name), name);
             assert_eq!(prose(name), name);
             assert_eq!(code_span(name), format!("`{name}`"));
@@ -69,6 +91,13 @@ mod tests {
         assert_eq!(one_line("a\nb\r\nc"), "a[U+000A]b[U+000D][U+000A]c");
         assert_eq!(one_line("a\u{85}b\u{2028}c\u{2029}d"), "a[U+0085]b[U+2028]c[U+2029]d");
         assert_eq!(one_line("a\u{202e}b\0"), "a[U+202E]b[U+0000]");
+    }
+
+    #[test]
+    fn a_sentence_has_no_link_image_or_markup_from_the_text() {
+        assert_eq!(prose("![a](https://b.example)"), "!\\[a\\](https:\\//b.example)");
+        assert_eq!(prose("www.b.example <img> `x`"), "www\\.b.example &lt;img> 'x'");
+        assert_eq!(prose("\\[a]"), "\\\\\\[a\\]");
     }
 
     #[test]

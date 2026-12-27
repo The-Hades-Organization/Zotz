@@ -17,7 +17,7 @@ use zotz_spec::{Direction, Spec};
 const WORD: &str = "LOOSE";
 
 /// Text that would end a comment, a literal, a Markdown span or a YAML scalar.
-const ODD: [&str; 14] = [
+const ODD: [&str; 19] = [
     "\nLOOSE",
     "\r\nLOOSE\r\n",
     "\rLOOSE",
@@ -32,6 +32,11 @@ const ODD: [&str; 14] = [
     "*/ LOOSE /* **/ LOOSE",
     "\"\"\" LOOSE \"\"\"\" LOOSE",
     "]] LOOSE --[[ \u{202e} | LOOSE | <LOOSE>",
+    "%%{init: {'themeCSS': 'LOOSE'}}%% LOOSE",
+    "%%{LOOSE",
+    "<img src=LOOSE onerror=LOOSE>",
+    "]## LOOSE ##[ LOOSE",
+    "![LOOSE](https://host.example/LOOSE.png) [LOOSE](http://host.example) www.host.example",
 ];
 
 fn field(name: String, offset: usize, width: usize, extra: &Value) -> Value {
@@ -51,7 +56,10 @@ fn spec(odd: &str) -> String {
     let text = |plain: &str| format!("{plain}{odd}");
     json!({
         "schema_version": 1,
-        "protocol": {"device_role": "server", "name": text("hand"), "port": 7000, "transport": "tcp"},
+        "protocol": {
+            "device_role": "server", "name": text("hand"), "port": 7000, "transport": "tcp",
+            "decryption": {"method": "tls", "versions": [text("1.2")]},
+        },
         "messages": [
             {
                 "id": text("ask"), "direction": "client_to_device", "role": "request",
@@ -90,6 +98,12 @@ fn spec(odd: &str) -> String {
                     "path": "$.copy", "json_type": "string", "class": "echo", "request_path": text("$.from"),
                     "confidence": 0.9, "evidence": [0],
                 },
+            ],
+        }],
+        "selectors": [{
+            "message": text("ask"),
+            "selectors": [
+                {"kind": "field", "field": 0, "distinct_values": 2, "coverage": 0.9, "confidence": 0.8},
             ],
         }],
         "states": {
@@ -245,9 +259,11 @@ fn the_kaitai_file_keeps_odd_text_in_its_scalars() {
                     .and_then(|v| v.strip_suffix('\''));
                 if let Some(doc) = value {
                     // The Kaitai compiler copies `doc` into comments and docstrings.
-                    for closer in ["*/", "\"", "\\"] {
+                    for closer in ["*/", "\"", "\\", "]#"] {
                         assert!(!doc.contains(closer), "{line}");
                     }
+                    // Its HTML target copies `doc` as markup.
+                    assert!(doc.split('<').skip(1).all(|after| after.starts_with(' ')), "{line}");
                 }
                 if let Some((case, _)) = line.trim_start().strip_prefix('\'').and_then(|v| v.rsplit_once("': ")) {
                     // A case is a string literal of the expression language.
@@ -322,6 +338,8 @@ fn the_diagrams_keep_odd_text_in_their_labels() {
     };
     // Mermaid has no backslash escape: a quote always closes the label. Node ids keep letters and digits of the state id.
     assert_text_stays_put(mermaid, |_, contents| {
+        // Mermaid looks for directives before it looks for labels.
+        assert!(!contents.contains("%%"), "{contents}");
         contents
             .lines()
             .map(|line| {
@@ -333,14 +351,58 @@ fn the_diagrams_keep_odd_text_in_their_labels() {
     });
 }
 
+/// Rows and items of the report that hold the text in a sentence, not in inline code.
+const REPORT_SENTENCES: [&str; 4] = ["- ", "| Framing |", "| Decryption |", "| field "];
+
 #[test]
 fn the_report_keeps_odd_text_on_its_line() {
-    let render = |odd: &str| file("report.md", render_report(&load(odd), &ReportContext::default()));
+    let render = |odd: &str| {
+        let context = ReportContext {
+            framing: Some(format!("length prefix{odd}")),
+            ..ReportContext::default()
+        };
+        file("report.md", render_report(&load(odd), &context))
+    };
     assert_text_stays_put(render, |_, contents| {
-        assert!(!without_code_spans(contents).contains("<LOOSE"), "{contents}");
-        let fences = contents.lines().filter(|line| line.starts_with("```")).count();
+        assert!(!contents.contains("%%"), "the diagram takes no directive\n{contents}");
+        let mut fences = 0;
+        let mut left = String::new();
+        for line in contents.lines() {
+            if line.starts_with("```") {
+                fences += 1;
+                continue;
+            }
+            // The labels of the diagram hold the text itself.
+            if fences == 1 {
+                continue;
+            }
+            let outside = without_code_spans(line);
+            assert!(!outside.contains("<LOOSE") && !outside.contains("<img"), "{line}");
+            assert!(!outside.contains("://") && !outside.contains("www."), "{line}");
+            let links = outside.match_indices("](").all(|(at, _)| outside[..at].ends_with('\\'));
+            assert!(links, "a link of the text is live: {line}");
+            if !REPORT_SENTENCES.iter().any(|start| line.starts_with(start)) {
+                left.push_str(&outside);
+            }
+        }
         assert_eq!(fences, 2, "only the state diagram is fenced\n{contents}");
-        // Notes are sentences and the diagram has labels: both hold the text itself.
-        String::new()
+        left
     });
+}
+
+#[test]
+fn a_message_too_long_for_the_fuzzing_grammar_is_an_error() {
+    let mut spec = load("");
+    spec.messages[0].fields[2].offset = 1_000_000_000_000;
+    let options = FuzzOptions {
+        direction: Direction::ClientToDevice,
+        max_depth: FUZZ_DEFAULT_MAX_DEPTH,
+    };
+    let refused = generate_fuzz(&spec, &options)
+        .expect_err("the message does not fit")
+        .to_string();
+    assert!(
+        refused.contains("\"ask\"") && refused.contains("1000000000002"),
+        "{refused}"
+    );
 }

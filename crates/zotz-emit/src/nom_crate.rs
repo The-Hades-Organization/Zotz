@@ -681,7 +681,7 @@ impl Generator<'_> {
                     parsed.decls.push(Decl {
                         name: field.name.clone(),
                         ty: "&'a [u8]".to_owned(),
-                        doc: Some(format!("JSON body (not decoded). {}", body_doc(body))),
+                        doc: Some(format!("JSON body (not decoded). {}", body_doc(body, code_span))),
                     });
                 }
                 Step::Rest => {

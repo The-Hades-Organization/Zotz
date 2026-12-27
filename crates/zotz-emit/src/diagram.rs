@@ -135,9 +135,11 @@ fn node_id(state: &str) -> String {
     format!("n_{cleaned}")
 }
 
-/// Texto entre aspas no Mermaid: a aspa fecharia o rótulo, e `<`/`>` viram marcação.
+/// Texto entre aspas no Mermaid: a aspa fecharia o rótulo, e `<`/`>` viram marcação. Mermaid also reads a
+/// `%%{...}%%` directive or a `%%` comment inside a label, so no `%` is left.
 fn mermaid_text(text: &str) -> String {
     one_line(text)
+        .replace('%', "#37;")
         .replace('`', "'")
         .replace('"', "#quot;")
         .replace('<', "#lt;")
