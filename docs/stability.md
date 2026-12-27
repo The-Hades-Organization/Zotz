@@ -7,8 +7,8 @@ What you can build on, from v0.6.0 on, and how it changes. Three surfaces are st
 | Surface | Stable | Reference |
 |---|---|---|
 | Specification file | The keys and enum values in the reference, and their meaning. Files of earlier schema versions keep being read | [spec-format.md](spec-format.md) |
-| Command line | The names of commands and options, the meaning of the values an option accepts, exit codes, and the keys of the `--json` output of the commands listed in [cli.md](cli.md#json-output) | [cli.md](cli.md) |
-| Hooks | The `zotz_sim::Hooks` trait and the types its methods use, `Simulator::with_hooks` and `Fleet::with_hooks`. In a generated simulator: `src/hooks.rs` with a `Behavior` that implements `Default` and `crate::handlers::Handlers`, and the method names of that trait for the same specification | [hooks.md](hooks.md) |
+| Command line | The names of commands and options, the meaning of the values an option accepts, exit codes, and the keys, at every level, of the `--json` output of the commands listed in [cli.md](cli.md#json-output) | [cli.md](cli.md) |
+| Hooks | The `zotz_sim::Hooks` trait and the types its methods use, `Simulator::with_hooks` and `Fleet::with_hooks`. In a generated simulator: `src/hooks.rs` with a `Behavior` that implements `Default` and `crate::handlers::Handlers` (with several channels, one `src/hooks/<channel>.rs` and `crate::handlers::<channel>::Handlers` for each), and the method names of that trait for the same specification | [hooks.md](hooks.md) |
 
 ## What is not
 

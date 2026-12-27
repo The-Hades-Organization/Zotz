@@ -101,11 +101,11 @@ zotz infer capture.pcap --decrypt-plugin ./cipher.py --decrypt-plugin-arg=--key 
 | `1` | Failure: unreadable or invalid input, network, output file |
 | `2` | Invalid usage |
 | `3` | The command ran and the result did not pass: an `accept` session that did not complete, a result below `--min-percent`, `compare --fail-on-change` with a change of the chosen kind, `fidelity --fail-on-regression` with a regression |
-| `4` | Nothing to work on: `fidelity` measured nothing (no exchange or level applied), `compare` got a capture without messages in both directions, or `infer` found no request type in a capture with messages on both sides (the specification is still written) |
+| `4` | Nothing to work on: `fidelity` measured nothing (no exchange or level applied), `compare` got a capture without messages in both directions or in which it found no request type, or `infer` found no request type in a capture with messages on both sides (the specification is still written) |
 
 ## JSON output
 
-With `--json` the standard output is one JSON document. Messages for people go to the standard error. These keys are [stable](stability.md):
+With `--json` the standard output is one JSON document. Messages for people go to the standard error. These keys and the ones inside them are [stable](stability.md). The table has the top level; run the command to see the rest:
 
 | Command | Keys at the top level |
 |---|---|
