@@ -1,0 +1,36 @@
+# Upgrading from 0.5 to 1.0
+
+What to do when you move from any 0.5 release to 0.6 or 1.0. From 0.4 or older, when the project was called Camazotz, read first the *Changed* section of [0.5.0](../CHANGELOG.md#050---2026-12-24).
+
+Nothing has to be converted. These files of 0.5 work as they are:
+
+| File | What to do |
+|---|---|
+| Specification (`spec.json`) | Nothing. The format is still `schema_version` 1 |
+| Relay recording (`.cmzrelay`) and captures | Nothing |
+| Generated simulator, and its `src/hooks.rs` | It keeps compiling. Build it again to get the fixes of the newer version (below) |
+
+## Steps
+
+1. **If you are on 0.5.1 or older**, read the *Security* section of [0.5.2](../CHANGELOG.md#052---2026-12-27). It says which generated crates to make again and which shared files to look at.
+2. **Install the new binary** as the [README](../README.md#install) says, and check it with `zotz --version`.
+3. **Look at your scripts:**
+   - `mask --json` and `export --json` print only the JSON. A script that skipped the first line has to stop doing it.
+   - `zotz sims config save --json` and `zotz sims config delete --json` print JSON. They printed text.
+   - `--camazotz-path`, `--camazotz-git` and `--camazotz-rev` still work and print a warning. Use `--zotz-path`, `--zotz-git` and `--zotz-rev`.
+4. **Look at simulators with several channels.** One whose ports collide now stops with an error instead of starting with some channels missing. Give each channel its own port with `--listen <channel>=<address>`. TCP channels can still share exactly the same address.
+5. **Build your generated simulators again.** The engine is compiled into each executable, so an old executable keeps the old behaviour. There are two ways:
+   - **Keep the crate and change the engine.** If its `Cargo.toml` points to a tag, change `rev` in both `zotz-sim` and `zotz-spec` to the new one. If it points to a folder, update that checkout to the new tag. Then run `cargo build --release` in the crate. The new executable is in `target/release/`: the one that `emit simulator --build` left in `bin/` stays old, so replace it or delete it.
+   - **Generate it again.** Run the new `emit simulator` with every option of the first time (`--name`, `--role`, `--filter`, `--manifest` and the others, with `--zotz-rev` at the new tag), the same specification, recording and `-o`, and `--build --release`. It replaces the executable in `bin/` and keeps your hooks files, but writes `Cargo.toml` again, without the dependencies you had added for the hooks. If you have any, leave out `--build`, add them back, and then run `cargo build --release` as above.
+
+## If the result changes
+
+A newer version can infer another specification from the same capture: other fields, names and types. To keep a specification you have reviewed, keep its file and do not infer it again. [stability.md](stability.md) says what can change and what cannot.
+
+To go back, install the binary of the earlier version from its [release](https://github.com/The-Hades-Organization/Zotz/releases); 0.5.0 has none and has to be built from its tag. A file that the newer version wrote can have optional keys that the older one ignores, and loses if it writes the file again, so keep a copy of the specifications you edit.
+
+## How it is checked
+
+CI runs [`corpus/scripts/upgrade.py`](../corpus/scripts/upgrade.py) with the published 0.5.2 binary and the one just built. The old binary infers a specification from every capture of the corpus, records conversations with `relay` over TCP and UDP, and generates a simulator. The new one reads the specifications and the recordings and must read as many exchanges and give no lower fidelity than the old one for the same files. The simulator is compiled with the current crates, first as 0.5.2 wrote it, with hooks added, and then generated again over itself.
+
+The check does not cover the files that are [not stable](stability.md#what-is-not), such as `--state-dir` and the configurations of `zotz sims`.
