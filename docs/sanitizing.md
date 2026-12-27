@@ -45,7 +45,9 @@ Detection goes by the name of the key, so it does not find everything. These nee
   (`&lt;Password&gt;`).
 
 A value split between two UDP datagrams is not found, not even by a rule that looks for its key, because each datagram is
-read on its own. TCP is put back together first, one stream for each direction of each connection.
+read on its own. TCP is put back together first, one stream for each direction of each connection. When more than
+eight connections of a capture have the same addresses, ports and sequence numbers, a value split between two segments
+of the later ones can be missed.
 
 Look for the values you know (user names, serials, tokens) in the masked file before you share it.
 

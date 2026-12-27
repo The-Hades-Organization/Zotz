@@ -13,7 +13,7 @@ Nothing has to be converted. These files of 0.5 work as they are:
 ## Steps
 
 1. **If you are on 0.5.1 or older**, read the *Security* section of [0.5.2](../CHANGELOG.md#052---2026-12-27). It says which generated crates to make again and which shared files to look at.
-2. **Install the new binary** as the [README](../README.md#install) says, and check it with `zotz --version`. The README installs the stable version, and says how to get the release candidate instead.
+2. **Install the new binary** as the [README](../README.md#install) says, and check it with `zotz --version`.
 3. **Look at your scripts:**
    - `mask --json` and `export --json` print only the JSON. A script that skipped the first line has to stop doing it.
    - `zotz sims config save --json` and `zotz sims config delete --json` print JSON. They printed text.
