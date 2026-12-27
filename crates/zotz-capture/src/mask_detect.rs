@@ -176,7 +176,10 @@ fn find_key_values(data: &[u8], keys: &[&str], prefixes: &Prefixes<'_>, kind: Se
                     continue;
                 }
                 if let Some(span) = value_after_key(data, index, index + length, kind) {
-                    index = span.end.max(index + length);
+                    index = match key_at_end(&data[span.start..span.end], keys) {
+                        Some(at) => span.start + at,
+                        None => span.end.max(index + length),
+                    };
                     spans.push(span);
                     spans.extend(quoted_after(data, &span));
                     continue;
@@ -187,6 +190,22 @@ fn find_key_values(data: &[u8], keys: &[&str], prefixes: &Prefixes<'_>, kind: Se
         }
         index += 1;
     }
+}
+
+/// Where a key ends the value, with or without its separator: the `user:` of `httpAuth: user: bob`, the `password:` of
+/// `auth: new_password: abc`. The value of that key is still to come, so the scan goes on at it.
+fn key_at_end(value: &[u8], keys: &[&str]) -> Option<usize> {
+    // The value can be what is between two quoted ones (`", pwd: "`), with spaces and a quote around the separator.
+    let without =
+        |text: &[u8], ends: &[u8]| text.len() - usize::from(text.last().is_some_and(|byte| ends.contains(byte)));
+    let name = value.trim_ascii_end();
+    let name = name[..without(name, b":=")].trim_ascii_end();
+    let name = &name[..without(name, b"\"'")];
+    keys.iter()
+        .filter_map(|key| name.len().checked_sub(key.len()))
+        .filter(|at| *at == 0 || !is_word(name[at - 1]) || camel_boundary(name, *at))
+        .filter(|at| keys.iter().any(|key| name[*at..].eq_ignore_ascii_case(key.as_bytes())))
+        .min()
 }
 
 /// The quoted text of `key: name="value"`, where the unquoted value (`name=`) ends at the quote. The scan does not jump
@@ -491,6 +510,24 @@ mod tests {
         let values = |text: &str| found(text).into_iter().map(|(value, _)| value).collect::<Vec<_>>();
         assert_eq!(values(r#"digestAuth=username="operator""#), ["username=", "operator"]);
         assert_eq!(values(r#"httpAuth: user="bob""#), ["user=", "bob"]);
+        assert_eq!(values("httpAuth: user: bob"), ["user:", "bob"]);
+        assert_eq!(values(r#"digestAuth: username = "operator""#), ["username", "operator"]);
+        assert_eq!(values("X-Auth: user"), ["user"]);
+        let nested = "httpAuth: user: new_password: abc";
+        assert_eq!(values(nested), ["user:", "new_password:", "abc"]);
+        assert_eq!(values("user: token: X-Api-Key: abc"), ["token:", "X-Api-Key:", "abc"]);
+        assert_eq!(values("httpAuth: x:user: bob"), ["x:user:", "bob"]);
+        for text in [
+            r#"auth="aKey=", pwd: "VAL""#,
+            r#"key="user:";pass = "VAL""#,
+            r#"a="aKey=" key="VAL""#,
+        ] {
+            assert!(
+                values(text).iter().any(|value| value.contains("VAL")),
+                "{:?}",
+                values(text)
+            );
+        }
         assert_eq!(values(r#"x="token=YWJj=""#), ["YWJj="]);
         let next = r#"x="token=YWJj=" password="abc""#;
         assert_eq!(values(next), ["YWJj=", " password=", "abc"]);
