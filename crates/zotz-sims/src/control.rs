@@ -91,11 +91,15 @@ mod imp {
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::path::{Path, PathBuf};
     use std::sync::mpsc;
+    use std::time::Duration;
 
     use serde_json::Value;
 
     use super::{Inbox, Pending, REPLY_TIMEOUT, failure};
     use crate::error::SimsError;
+
+    /// Pause after a failed accept.
+    const RETRY_AFTER_ERROR: Duration = Duration::from_millis(100);
 
     pub fn request(path: &Path, request: &Value) -> Result<Option<Value>, SimsError> {
         let Ok(mut stream) = UnixStream::connect(path) else {
@@ -139,7 +143,12 @@ mod imp {
         std::thread::Builder::new()
             .name("sims-control".to_owned())
             .spawn(move || {
-                for stream in listener.incoming().flatten() {
+                for stream in listener.incoming() {
+                    let Ok(stream) = stream else {
+                        // No free file descriptor, most likely: trying again at once would use a whole processor.
+                        std::thread::sleep(RETRY_AFTER_ERROR);
+                        continue;
+                    };
                     let sender = sender.clone();
                     let _ = std::thread::Builder::new()
                         .name("sims-control-client".to_owned())

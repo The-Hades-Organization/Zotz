@@ -48,7 +48,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
 use tokio::sync::{Semaphore, mpsc};
 use tokio::task::{JoinHandle, JoinSet};
-use tokio::time::Instant;
+use tokio::time::{Instant, sleep_until};
 
 use crate::{DeviceRole, Direction};
 pub use recording::{
@@ -60,6 +60,9 @@ const RECORD_QUEUE: usize = 1024;
 const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const DEFAULT_IDLE_TIMEOUT: Duration = Duration::from_secs(300);
 const DEFAULT_MAX_SESSIONS: usize = 64;
+/// Pause after a failed accept or receive. The cause (no free file descriptor) takes a while to go away, and trying
+/// again at once would use a whole processor.
+const RETRY_AFTER_ERROR: Duration = Duration::from_millis(100);
 /// Silêncio que encerra a sessão UDP de um par (a spec pede 60 s por padrão).
 const DEFAULT_UDP_IDLE: Duration = Duration::from_secs(60);
 
@@ -125,8 +128,6 @@ impl RelayConfig {
 pub enum RelayError {
     /// Não foi possível escutar no endereço pedido.
     Bind(io::Error),
-    /// O `accept` falhou.
-    Accept(io::Error),
     /// A gravação falhou; sem ela o relay não segue.
     Recording(RecordingError),
     /// `max_sessions` igual a zero.
@@ -139,7 +140,6 @@ impl fmt::Display for RelayError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Bind(e) => write!(f, "cannot listen: {e}"),
-            Self::Accept(e) => write!(f, "accept failed: {e}"),
             Self::Recording(e) => write!(f, "recording failed: {e}"),
             Self::NoSessionSlots => write!(f, "max_sessions must be at least 1"),
             Self::Control(e) => write!(f, "cannot open the control socket: {e}"),
@@ -150,7 +150,7 @@ impl fmt::Display for RelayError {
 impl std::error::Error for RelayError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::Bind(e) | Self::Accept(e) | Self::Control(e) => Some(e),
+            Self::Bind(e) | Self::Control(e) => Some(e),
             Self::Recording(e) => Some(e),
             Self::NoSessionSlots => None,
         }
@@ -240,6 +240,44 @@ async fn next_incoming(listener: &Listener, buf: &mut [u8]) -> io::Result<Incomi
     }
 }
 
+/// Pause of one source of connections after an error. The relay goes on with everything else meanwhile, and only the
+/// first error of a row is reported.
+#[derive(Default)]
+struct Retry {
+    until: Option<Instant>,
+    failing: bool,
+}
+
+impl Retry {
+    fn ready(&self) -> bool {
+        self.until.is_none()
+    }
+
+    fn failed(&mut self, what: &str, err: &io::Error) {
+        if !self.failing {
+            eprintln!("relay: {what} failed: {err}; trying again");
+        }
+        self.failing = true;
+        self.until = Some(Instant::now() + RETRY_AFTER_ERROR);
+    }
+
+    fn succeeded(&mut self) {
+        self.failing = false;
+    }
+
+    /// Completes at the end of the pause; never, when there is none.
+    async fn wait(&self) {
+        match self.until {
+            Some(until) => sleep_until(until).await,
+            None => std::future::pending().await,
+        }
+    }
+
+    fn resume(&mut self) {
+        self.until = None;
+    }
+}
+
 /// Relay ligado a uma porta, pronto para [`run`](Relay::run).
 pub struct Relay {
     listener: Listener,
@@ -320,7 +358,8 @@ impl Relay {
         let mut datagram_buf = vec![0u8; MAX_PAYLOAD + 1];
         let mut report = RelayReport::default();
         let mut next_id: u64 = 0;
-        let mut fatal: Option<RelayError> = None;
+        let mut incoming_retry = Retry::default();
+        let mut control_retry = Retry::default();
         // O escritor só termina sozinho se falhar (o canal segue aberto por `records`): vigiá-lo evita depender de
         // uma próxima sessão tentar enviar para descobrir a falha.
         let mut writer_outcome = None;
@@ -335,11 +374,17 @@ impl Relay {
                     writer_outcome = Some(finished);
                     break;
                 }
-                accepted = next_incoming(&listener, &mut datagram_buf) => {
+                () = incoming_retry.wait() => incoming_retry.resume(),
+                () = control_retry.wait() => control_retry.resume(),
+                accepted = next_incoming(&listener, &mut datagram_buf), if incoming_retry.ready() => {
                     let incoming = match accepted {
                         Ok(incoming) => incoming,
-                        Err(e) => { fatal = Some(RelayError::Accept(e)); break; }
+                        Err(e) => {
+                            incoming_retry.failed("receiving on the listening address", &e);
+                            continue;
+                        }
                     };
+                    incoming_retry.succeeded();
                     if let Incoming::Datagram { peer, payload, truncated } = incoming {
                         let Listener::Udp(socket) = &listener else { continue };
                         let datagram = udp::Datagram { peer, payload, truncated };
@@ -378,9 +423,16 @@ impl Relay {
                         outcome
                     });
                 }
-                accepted = accept_control(&control) => {
-                    // Falha ao aceitar no canal de controle não derruba a gravação.
-                    if let (Ok(stream), Ok(permit)) = (accepted, Arc::clone(&control_slots).try_acquire_owned()) {
+                accepted = accept_control(&control), if control_retry.ready() => {
+                    let stream = match accepted {
+                        Ok(stream) => stream,
+                        Err(e) => {
+                            control_retry.failed("accepting on the control socket", &e);
+                            continue;
+                        }
+                    };
+                    control_retry.succeeded();
+                    if let Ok(permit) = Arc::clone(&control_slots).try_acquire_owned() {
                         let (clock, records) = (Arc::clone(&clock), records.clone());
                         control_tasks.spawn(async move {
                             control::serve(stream, clock, records).await;
@@ -421,10 +473,7 @@ impl Relay {
         };
         let written = finished.map_err(|e| RelayError::Recording(RecordingError::Io(io::Error::other(e))))?;
         written.map_err(RelayError::Recording)?;
-        match fatal {
-            Some(e) => Err(e),
-            None => Ok(report),
-        }
+        Ok(report)
     }
 }
 
