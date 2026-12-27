@@ -38,6 +38,8 @@ Detection goes by the name of the key, so it does not find everything. These nee
 - the second of two quoted values (`password: "a" "b"`);
 - a secret under another name (`<Proof>`, `pin`, `jwt`, `sid` outside a cookie header) or in a binary field;
 - a secret whose key has another separator (`password|a`, `password.value=a`) or is written with codes (`"pass\u0077ord"`);
+- a value on the line after its key, unless it is in JSON or the line starts with a space (`password=` and then `a`);
+- a name and value pair with other names (`{"k": "password", "v": "a"}`);
 - the rest of a value with spaces that is not quoted, when its key does not open the line (`login ok password=a b`);
 - a secret in an element inside or after the named one (`<Token><Value>abc</Value></Token>`), unless that element also has
   the name of a key, or in the text that follows an element inside it;
@@ -45,7 +47,9 @@ Detection goes by the name of the key, so it does not find everything. These nee
   (`&lt;Password&gt;`).
 
 A value split between two UDP datagrams is not found, not even by a rule that looks for its key, because each datagram is
-read on its own. TCP is put back together first, one stream for each direction of each connection.
+read on its own. TCP is put back together first, one stream for each direction of each connection. When more than
+eight connections of a capture have the same addresses, ports and sequence numbers, a value split between two segments
+of the later ones can be missed.
 
 Look for the values you know (user names, serials, tokens) in the masked file before you share it.
 
