@@ -185,14 +185,14 @@ fn given_no_cargo_in_path_when_building_then_the_crate_is_kept_and_the_error_say
     assert!(out.join("Cargo.toml").is_file());
 }
 
-/// Os crates não estão no crates.io: uma dependência por versão rodaria o código de quem registrasse os nomes.
+/// A dependency by version would run the code of whoever holds the names on crates.io.
 #[test]
 fn given_no_source_when_emitting_then_it_is_a_usage_error_and_nothing_is_written() {
     for (name, extra) in [("no-source", &[][..]), ("no-source-build", &["--build"][..])] {
         let (output, out) = emit(&workdir(name), extra, None);
         assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
         let text = stderr(&output);
-        assert!(text.contains("not published on crates.io"), "{text}");
+        assert!(text.contains("needs a source"), "{text}");
         assert!(text.contains("--zotz-path") && text.contains("--zotz-git"), "{text}");
         assert!(!out.exists(), "{name}: the crate must not be generated");
     }
