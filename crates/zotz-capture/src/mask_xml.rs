@@ -88,8 +88,12 @@ pub(crate) fn find_xml_values(data: &[u8], spans: &mut Vec<Span>) {
 /// The class of the key that the name is or ends with, as in `Password`, `new_password`, `user.password`, `AuthToken`
 /// and `Password1`.
 fn element_kind(name: &[u8]) -> Option<SensitiveKind> {
-    let digits = name.iter().rev().take_while(|byte| byte.is_ascii_digit()).count();
-    let name = &name[..name.len() - digits];
+    let number = name
+        .iter()
+        .rev()
+        .take_while(|byte| byte.is_ascii_digit() || matches!(byte, b'_' | b'-'))
+        .count();
+    let name = &name[..name.len() - number];
     key_kind(name).or_else(|| {
         (1..name.len())
             .filter(|at| name[at - 1] == b'.' || camel_boundary(name, *at))
@@ -209,6 +213,7 @@ mod tests {
             "oauth2Token",
             "user.password",
             "Password1",
+            "pwd_2",
         ] {
             assert_eq!(found(&format!("<{name}>S1</{name}>")), ["S1"], "{name}");
         }
