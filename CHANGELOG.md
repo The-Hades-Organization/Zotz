@@ -14,6 +14,7 @@ Security release. The commands, the specification format and the hooks are the s
 - The same kind of text could change the configuration of a Mermaid diagram (`emit diagram` and the report), add HTML to the page the Kaitai compiler makes from the `.ksy`, and put links and remote images in the report.
 - `mask` and `export --sanitize` left credentials, tokens and serials in clear when they were the text of an XML element (`<Password>`, `<ns:Token>`) or had a camel case key (`authToken`). If you shared a capture or recording of a protocol that uses either, look for them in the shared file and change what leaked.
 - A specification with very long fields made `emit fuzz` run out of memory.
+- A client that opened more connections than the simulator had file descriptors for ended the simulator, for every other client too. It now goes on, and accepts again when connections close. This also covers fleets and generated simulators: build yours again with the crates of 0.5.2.
 
 ### Fixed
 
