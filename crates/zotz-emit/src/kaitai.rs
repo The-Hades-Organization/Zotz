@@ -245,7 +245,7 @@ pub fn build_kaitai(spec: &Spec, options: &KaitaiOptions) -> Result<(KsyFile, us
         Some(name) => valid_id(name)?,
         None => snake(&spec.protocol.name),
     };
-    let all = layouts(spec);
+    let all = layouts(spec, &[]);
     if all.is_empty() {
         return Err(KaitaiError::NoMessage);
     }

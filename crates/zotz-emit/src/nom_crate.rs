@@ -72,7 +72,8 @@ pub fn generate_nom(spec: &Spec, options: &NomOptions) -> Result<Emitted, NomErr
         Some(name) => valid_crate_name(name)?,
         None => format!("{}-parser", snake(&spec.protocol.name).replace('_', "-")),
     };
-    let all = layouts(spec);
+    // `parse_message` and `parse_named` are the entry points of the crate.
+    let all = layouts(spec, &["message", "named"]);
     if all.is_empty() {
         return Err(NomError::NoMessage);
     }
@@ -85,7 +86,9 @@ pub fn generate_nom(spec: &Spec, options: &NomOptions) -> Result<Emitted, NomErr
         consts: String::new(),
         blocks: 0,
         rules_kept: 0,
-        type_names: HashSet::new(),
+        type_names: RESERVED_TYPES.map(str::to_owned).into(),
+        functions: all.iter().map(|layout| layout.ident.clone()).collect(),
+        const_names: HashSet::new(),
     };
     let mut variants = Vec::new();
     for layout in &all {
@@ -509,6 +512,9 @@ struct Generator<'s> {
     blocks: usize,
     rules_kept: usize,
     type_names: HashSet<String>,
+    /// The `<ident>` of every `parse_<ident>`, with the ones of the message types there from the start.
+    functions: HashSet<String>,
+    const_names: HashSet<String>,
 }
 
 /// Um campo do `struct` gerado.
@@ -578,11 +584,7 @@ fn doc_line(out: &mut String, indent: &str, text: &str) {
 impl Generator<'_> {
     /// Gera o `struct` e a função de um tipo de mensagem; devolve o nome do `struct`.
     fn message(&mut self, layout: &Layout<'_>) -> String {
-        let mut type_name = camel(&layout.ident);
-        if RESERVED_TYPES.contains(&type_name.as_str()) || self.type_names.contains(&type_name) {
-            type_name.push_str("Type");
-        }
-        self.type_names.insert(type_name.clone());
+        let type_name = self.new_type(camel(&layout.ident));
         let mut used: HashSet<String> = layout.fields().iter().map(|field| field.name.clone()).collect();
         used.insert("raw".to_owned());
         let owner = Owner {
@@ -598,6 +600,19 @@ impl Generator<'_> {
         self.finish(&owner, parsed);
         self.checksum(layout, &type_name);
         type_name
+    }
+
+    /// The name, or the name with `Type` after it for as long as something else has it.
+    fn new_type(&mut self, mut name: String) -> String {
+        while !self.type_names.insert(name.clone()) {
+            name.push_str("Type");
+        }
+        name
+    }
+
+    /// The name of a constant, from its parts.
+    fn new_const(&mut self, parts: &[&str]) -> String {
+        unique(parts.join("_").to_ascii_uppercase(), &mut self.const_names)
     }
 
     /// `struct` e `parse_<ident>` a partir dos passos.
@@ -645,8 +660,8 @@ impl Generator<'_> {
                 Step::Field(field) => self.field(layout, field, &mut parsed),
                 Step::Window(window) => {
                     let body_owner = Owner {
-                        type_name: format!("{}Body", owner.type_name),
-                        ident: format!("{}_body", owner.ident),
+                        type_name: self.new_type(format!("{}Body", owner.type_name)),
+                        ident: unique(format!("{}_body", owner.ident), &mut self.functions),
                         doc: format!("The bytes measured by `{}`.", window.size_name),
                     };
                     let inner = self.steps(layout, &window.steps, &body_owner, used);
@@ -796,12 +811,10 @@ impl Generator<'_> {
         }
         if let SemanticClass::Enumeration { values } = &step.field.semantics {
             for value in values {
+                let name = self.new_const(&[&layout.ident, &step.name, &value.to_string()]);
                 let _ = writeln!(
                     self.consts,
-                    "pub const {}_{}_{}: {} = {};",
-                    layout.ident.to_ascii_uppercase(),
-                    step.name.to_ascii_uppercase(),
-                    value,
+                    "pub const {name}: {} = {};",
                     uint_type(step.width()),
                     value
                 );
@@ -815,13 +828,11 @@ impl Generator<'_> {
         }
         if let SemanticClass::Variants { values } = &step.field.semantics {
             for (position, value) in values.iter().enumerate() {
+                let name = self.new_const(&[&layout.ident, &step.name, "variant", &position.to_string()]);
                 let _ = writeln!(
                     self.consts,
-                    "/// {}\npub const {}_{}_VARIANT_{}: &[u8] = {};",
+                    "/// {}\npub const {name}: &[u8] = {};",
                     hex_literal(value),
-                    layout.ident.to_ascii_uppercase(),
-                    step.name.to_ascii_uppercase(),
-                    position,
                     byte_array(value)
                 );
             }
@@ -870,8 +881,8 @@ impl Generator<'_> {
                 });
             }
             StructureShape::Records { count_field, record } => {
-                let record_type = format!("{}Record", owner.type_name);
-                let record_ident = format!("{}_record", owner.ident);
+                let record_type = self.new_type(format!("{}Record", owner.type_name));
+                let record_ident = unique(format!("{}_record", owner.ident), &mut self.functions);
                 self.record(&record_type, &record_ident, record);
                 let counted = count_field.and_then(|index| {
                     layout
