@@ -72,7 +72,8 @@ pub fn generate_nom(spec: &Spec, options: &NomOptions) -> Result<Emitted, NomErr
         Some(name) => valid_crate_name(name)?,
         None => format!("{}-parser", snake(&spec.protocol.name).replace('_', "-")),
     };
-    let all = layouts(spec);
+    // `parse_message` and `parse_named` are the entry points of the crate.
+    let all = layouts(spec, &["message", "named"]);
     if all.is_empty() {
         return Err(NomError::NoMessage);
     }

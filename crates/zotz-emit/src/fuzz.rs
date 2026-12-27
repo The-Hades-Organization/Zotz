@@ -52,6 +52,9 @@ pub enum FuzzError {
     },
 }
 
+/// Symbols the grammar defines for itself.
+const RESERVED_SYMBOLS: [&str; 7] = ["start", "session", "message", "byte", "printable", "alnum", "digit"];
+
 /// Bytes of all the message types of a grammar together, the records of their structures included.
 const MAX_GRAMMAR_BYTES: usize = 4 * 1024 * 1024;
 
@@ -224,7 +227,7 @@ pub fn generate_fuzz(spec: &Spec, options: &FuzzOptions) -> Result<Emitted, Fuzz
     if !FUZZ_MAX_DEPTH_RANGE.contains(&options.max_depth) {
         return Err(FuzzError::MaxDepth(options.max_depth));
     }
-    let all = layouts(spec);
+    let all = layouts(spec, &RESERVED_SYMBOLS);
     if all.is_empty() {
         return Err(FuzzError::NoMessage);
     }

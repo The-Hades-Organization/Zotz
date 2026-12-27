@@ -1,11 +1,12 @@
 //! Crate Rust de um simulador independente: a especificação embutida, os ganchos de comportamento (N5) e a linha de
 //! comando do `simulate`. O `src/hooks.rs` é do usuário: só é escrito quando ainda não existe; o resto se regenera.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::{self, Write as _};
 
 use zotz_spec::{AccessKind, MessageRole, MessageType, Spec, SpecError};
 
+use crate::layout::unique;
 use crate::text::code_span;
 
 const MAIN: &str = include_str!("../templates/main.rs.tmpl");
@@ -324,13 +325,8 @@ impl Handlers {
             .filter(|access| access.kind == AccessKind::Write)
             .map(|access| access.message.as_str())
             .collect();
-        let mut taken: HashMap<String, usize> = HashMap::new();
-        let mut unique = |id: &str| {
-            let base = sanitize(id);
-            let count = taken.entry(base.clone()).or_insert(0);
-            *count += 1;
-            if *count == 1 { base } else { format!("{base}_{count}") }
-        };
+        let mut taken = HashSet::new();
+        let mut method = |id: &str| unique(sanitize(id), &mut taken);
         let mut handlers = Vec::new();
         let mut spontaneous = Vec::new();
         for message in &spec.messages {
@@ -343,7 +339,7 @@ impl Handlers {
                         .map(|other| other.id.clone())
                         .collect();
                     handlers.push(Handler {
-                        ident: unique(&message.id),
+                        ident: method(&message.id),
                         request_id: message.id.clone(),
                         response_ids,
                         writes: write_messages.contains(message.id.as_str()),
@@ -351,7 +347,7 @@ impl Handlers {
                     });
                 }
                 MessageRole::Response if message.initiative.is_some() => {
-                    spontaneous.push((unique(&message.id), message.id.clone(), describe_fields(message)));
+                    spontaneous.push((method(&message.id), message.id.clone(), describe_fields(message)));
                 }
                 MessageRole::Response => {}
             }
