@@ -14,6 +14,7 @@
 
 use std::io;
 use std::os::unix::fs::{FileTypeExt, PermissionsExt};
+use std::os::unix::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -96,6 +97,48 @@ impl std::error::Error for ControlError {
     }
 }
 
+/// A socket path as the system takes it. The address of a Unix socket holds about a hundred bytes, far less than a path
+/// can have.
+struct Address {
+    path: PathBuf,
+    /// The folder that `path` goes through, open for as long as `path` is used.
+    _folder: Option<std::fs::File>,
+}
+
+impl Address {
+    /// `path` itself when it fits. Otherwise, on Linux, the same file reached through its open folder, so that the socket
+    /// stays where the user expects it, and not in some other folder.
+    fn of(path: &Path) -> io::Result<Self> {
+        if SocketAddr::from_pathname(path).is_ok() {
+            return Ok(Self {
+                path: path.to_path_buf(),
+                _folder: None,
+            });
+        }
+        #[cfg(target_os = "linux")]
+        if let (Some(folder), Some(name)) = (path.parent(), path.file_name())
+            && !folder.as_os_str().is_empty()
+        {
+            use std::os::fd::AsRawFd;
+
+            let folder = std::fs::File::open(folder)?;
+            let link = PathBuf::from(format!("/proc/self/fd/{}", folder.as_raw_fd()));
+            let short = link.join(name);
+            // Without `/proc`, or with a file name that is itself too long, there is no short path.
+            if link.exists() && SocketAddr::from_pathname(&short).is_ok() {
+                return Ok(Self {
+                    path: short,
+                    _folder: Some(folder),
+                });
+            }
+        }
+        Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "the path is too long for a Unix socket; choose a shorter one with --control",
+        ))
+    }
+}
+
 pub(super) type Stream = UnixStream;
 
 /// Socket do canal; remove o arquivo ao ser descartado.
@@ -107,6 +150,7 @@ pub(super) struct ControlListener {
 impl ControlListener {
     /// Cria o socket em `path`. Um socket que sobrou de um relay morto é removido; um que ainda responde é erro.
     pub(super) fn bind(path: &Path) -> io::Result<Self> {
+        let address = Address::of(path)?;
         if let Ok(meta) = std::fs::symlink_metadata(path) {
             if !meta.file_type().is_socket() {
                 return Err(io::Error::new(
@@ -114,7 +158,7 @@ impl ControlListener {
                     format!("{} exists and is not a socket", path.display()),
                 ));
             }
-            if std::os::unix::net::UnixStream::connect(path).is_ok() {
+            if std::os::unix::net::UnixStream::connect(&address.path).is_ok() {
                 return Err(io::Error::new(
                     io::ErrorKind::AddrInUse,
                     format!("another relay is already listening on {}", path.display()),
@@ -122,7 +166,7 @@ impl ControlListener {
             }
             std::fs::remove_file(path)?;
         }
-        let listener = UnixListener::bind(path)?;
+        let listener = UnixListener::bind(&address.path)?;
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
         Ok(Self {
             listener,
@@ -181,9 +225,9 @@ pub async fn send_command(path: &Path, command: &Command) -> Result<(), ControlE
         check_action(action).map_err(|e| ControlError::InvalidAction(e.to_string()))?;
     }
     let talk = async {
-        let mut stream = UnixStream::connect(path)
-            .await
-            .map_err(|e| ControlError::Connect(path.to_path_buf(), e))?;
+        let unreachable = |e| ControlError::Connect(path.to_path_buf(), e);
+        let address = Address::of(path).map_err(unreachable)?;
+        let mut stream = UnixStream::connect(&address.path).await.map_err(unreachable)?;
         stream
             .write_all(command.to_line().as_bytes())
             .await

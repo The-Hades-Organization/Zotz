@@ -22,12 +22,13 @@ const JSON_VERSION: u32 = 1;
 /// Quantos bytes do começo do arquivo bastam para ver se ele abre com `{`.
 const HEAD_BYTES: usize = 256;
 
-/// Que mudança faz o comando sair com o código 3 (`--fail-on-change`).
+/// Which change makes the command exit with code 3 (`--fail-on-change`). Clap prints the comments of the values in
+/// `--help`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum FailOn {
-    /// Qualquer mudança.
+    /// Any change.
     Any,
-    /// Só mudança que quebra um cliente.
+    /// Only a change that breaks a client.
     Breaking,
 }
 
