@@ -30,6 +30,6 @@ A security fix can break these rules when there is no other way. The changelog t
 
 ## How it is checked
 
-The tests compare the commands and options of the executable with `crates/zotz/tests/cli_surface.txt` and compile a set of hooks that uses the hook API (`crates/zotz-sim/tests/hooks_surface.rs`). Specifications written by earlier releases are read in `crates/zotz-spec/tests/written_by.rs`, and CI runs the published 0.5.2 against the new version ([upgrading.md](upgrading.md#how-it-is-checked)). A pull request that changes one of these files changes a stable surface.
+The tests compare the commands and options of the executable with `crates/zotz/tests/cli_surface.txt` and compile a set of hooks that uses the hook API (`crates/zotz-sim/tests/hooks_surface.rs`). Specifications written by earlier releases are read in `crates/zotz-spec/tests/written_by.rs`, and CI runs the published 0.5.2 and 1.0.0 against the new version ([upgrading.md](upgrading.md#how-it-is-checked)). A pull request that changes one of these files changes a stable surface.
 
 No test holds the full set of `--json` keys, the values an option accepts, positional arguments or the generated method names: a review has to catch a change there.

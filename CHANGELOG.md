@@ -4,9 +4,23 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-27
+
+Two corrections. The specification format, the options and the hooks are the same as in 1.0.0, and so are the figures of the corpus. Nothing has to be converted, and generated simulators can stay as they are.
+
+### Fixed
+
+- `relay` records to a file with a long path. The control socket is next to the recording, and Unix limits the path of a socket to about a hundred bytes, so `relay -o` stopped with "path must be shorter than SUN_LEN". The socket stays in the same place, with mode 0600, and `zotz mark -o` finds it with the same path. A long path in `--control` works too. This is on Linux, with `/proc` mounted, and the name of the socket file alone can have about 80 bytes. In the other cases the error now says to give a shorter path with `--control` ([#143](https://github.com/The-Hades-Organization/Zotz/issues/143)).
+- `--help` is all in English. The values of `--role`, `--segmenter` and `--fail-on-change` were described in Portuguese ([#142](https://github.com/The-Hades-Organization/Zotz/issues/142)).
+
 ### Changed
 
+- CI also checks that files and simulators made by the published 1.0.0 keep working.
 - Both READMEs describe 1.x: how to start with your own device, what `mask` does not find, what to look at in files from someone else, what stays compatible, and what was not tested.
+
+### Known limits
+
+The [limits of 1.0.0](https://github.com/The-Hades-Organization/Zotz/releases/tag/v1.0.0) are the same.
 
 ## [1.0.0] - 2026-12-27
 
