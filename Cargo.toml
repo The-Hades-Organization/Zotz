@@ -39,7 +39,7 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 toml = "1.2"
 clap = { version = "4", features = ["derive"] }
 
-tokio = { version = "1", default-features = false, features = ["rt", "net", "io-util", "time", "sync", "macros"] }
+tokio = { version = "1.36", default-features = false, features = ["rt", "net", "io-util", "time", "sync", "macros"] }
 memmap2 = "0.9"
 pcap = "2"
 # Decifração TLS (feature `tls` de zotz-capture): primitivas RustCrypto, Rust puro.

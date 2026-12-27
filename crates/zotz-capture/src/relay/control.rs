@@ -12,14 +12,16 @@
 //! A marca entra na gravação pela mesma fila dos blocos de tráfego, então a ordem do arquivo é a ordem em que o relay
 //! viu as coisas, sem alinhar relógios. O relay é o dono do socket: cria ao subir e remove ao encerrar.
 
+use std::fs::Permissions;
 use std::io;
+use std::os::fd::AsFd;
 use std::os::unix::fs::{FileTypeExt, PermissionsExt};
 use std::os::unix::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
-use tokio::net::{UnixListener, UnixStream};
+use tokio::net::{UnixListener, UnixSocket, UnixStream};
 use tokio::sync::mpsc;
 
 use super::Clock;
@@ -27,6 +29,10 @@ use super::recording::{Entry, MAX_ACTION, Mark, check_action};
 
 /// Prazo para o cliente do canal mandar a linha e receber a resposta.
 pub const CONTROL_TIMEOUT: Duration = Duration::from_secs(5);
+/// Connections that wait to be accepted.
+const BACKLOG: u32 = 128;
+/// Mode of the control socket: only its owner uses it.
+const MODE: u32 = 0o600;
 /// Comando mais longo aceito: `MARK ` mais a maior ação mais o fim de linha.
 const MAX_LINE: usize = "MARK ".len() + MAX_ACTION + 2;
 /// Conexões de controle atendidas ao mesmo tempo; as excedentes são fechadas.
@@ -141,6 +147,18 @@ impl Address {
 
 pub(super) type Stream = UnixStream;
 
+/// Creates the control socket with its final mode. It does not listen yet.
+fn create_socket(path: &Path) -> io::Result<UnixSocket> {
+    let socket = UnixSocket::new_stream()?;
+    // On Linux the file takes the mode that the socket has when it is bound.
+    let mode = std::fs::File::from(socket.as_fd().try_clone_to_owned()?).set_permissions(Permissions::from_mode(MODE));
+    if cfg!(target_os = "linux") {
+        mode?;
+    }
+    socket.bind(path)?;
+    Ok(socket)
+}
+
 /// Socket do canal; remove o arquivo ao ser descartado.
 pub(super) struct ControlListener {
     listener: UnixListener,
@@ -166,10 +184,11 @@ impl ControlListener {
             }
             std::fs::remove_file(path)?;
         }
-        let listener = UnixListener::bind(&address.path)?;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+        let socket = create_socket(&address.path)?;
+        // For the other systems, and for a `umask` that takes permissions from the owner.
+        std::fs::set_permissions(path, Permissions::from_mode(MODE))?;
         Ok(Self {
-            listener,
+            listener: socket.listen(BACKLOG)?,
             path: path.to_path_buf(),
         })
     }
@@ -247,5 +266,21 @@ pub async fn send_command(path: &Path, command: &Command) -> Result<(), ControlE
         _ if reply == "OK" => Ok(()),
         Some(reason) => Err(ControlError::Refused(reason.to_string())),
         None => Err(ControlError::Refused(format!("unexpected answer `{reply}`"))),
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn given_a_new_socket_when_created_then_it_already_has_its_final_mode() {
+        let path = std::env::temp_dir().join(format!("zotz-mode-{}.sock", std::process::id()));
+        std::fs::remove_file(&path).ok();
+        let socket = create_socket(&path).expect("create the socket");
+        let mode = std::fs::metadata(&path).expect("the socket").permissions().mode();
+        drop(socket);
+        std::fs::remove_file(&path).expect("remove the socket");
+        assert_eq!(mode & 0o777, MODE);
     }
 }

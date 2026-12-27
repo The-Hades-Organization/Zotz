@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use clap::Args;
 use zotz_capture::{DEFAULT_SNAPLEN, LIVE_ENABLED, LiveConfig, LiveError, capture_live};
+use zotz_spec::files::Replacement;
 
 use crate::error::CliError;
 
@@ -49,7 +50,8 @@ pub async fn run(args: &CaptureArgs) -> Result<(), CliError> {
     config.max_duration = args.duration.map(Duration::from_secs);
     config.validate().map_err(|err| CliError::usage(err.to_string()))?;
 
-    let file = zotz_spec::files::create(&args.output).map_err(|err| CliError::context(args.output.display(), err))?;
+    // Emptied by the header of the capture, after the interface opened and the filter compiled.
+    let file = Replacement::open(&args.output).map_err(|err| CliError::context(args.output.display(), err))?;
     let stop = Arc::new(AtomicBool::new(false));
     eprintln!(
         "capturing {} to {} (Ctrl-C to stop)",

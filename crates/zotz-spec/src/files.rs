@@ -31,6 +31,44 @@ pub fn write(path: impl AsRef<Path>, contents: impl AsRef<[u8]>) -> io::Result<(
     create(path)?.write_all(contents.as_ref())
 }
 
+/// A file for the owner only that keeps what it already has until the first write, which replaces it. What can still fail
+/// between opening the file and writing to it does not cost the earlier contents.
+#[derive(Debug)]
+pub struct Replacement {
+    file: File,
+    emptied: bool,
+}
+
+impl Replacement {
+    /// Opens `path`, or creates it empty.
+    pub fn open(path: impl AsRef<Path>) -> io::Result<Self> {
+        let file = for_owner(OpenOptions::new().write(true).create(true).truncate(false)).open(path)?;
+        Ok(Self { file, emptied: false })
+    }
+
+    /// The open file.
+    pub fn file(&self) -> &File {
+        &self.file
+    }
+}
+
+impl Write for Replacement {
+    fn write(&mut self, contents: &[u8]) -> io::Result<usize> {
+        if !self.emptied {
+            // A pipe or a device has no length to change.
+            if self.file.metadata()?.is_file() {
+                self.file.set_len(0)?;
+            }
+            self.emptied = true;
+        }
+        self.file.write(contents)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.file.flush()
+    }
+}
+
 /// Writes `contents` to `temporary` and moves it over `path`, so that `path` is never half written.
 pub fn replace(path: &Path, temporary: &Path, contents: impl AsRef<[u8]>) -> io::Result<()> {
     // Left by a run that was interrupted.
@@ -82,6 +120,23 @@ mod tests {
 
     fn set(path: &Path, mode: u32) {
         fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    #[test]
+    fn a_replacement_keeps_the_file_until_the_first_write() {
+        let path = std::env::temp_dir().join(format!("zotz-replacement-{}", std::process::id()));
+        fs::write(&path, "the earlier contents").unwrap();
+        drop(Replacement::open(&path).unwrap());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "the earlier contents");
+        let mut file = Replacement::open(&path).unwrap();
+        file.write_all(b"new").unwrap();
+        file.write_all(b" text").unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "new text");
+        fs::remove_file(&path).unwrap();
+        drop(Replacement::open(&path).unwrap());
+        assert_eq!((mode(&path), fs::read(&path).unwrap().len()), (0o600, 0));
+        fs::remove_file(&path).unwrap();
+        Replacement::open("/dev/null").unwrap().write_all(b"x").unwrap();
     }
 
     #[test]

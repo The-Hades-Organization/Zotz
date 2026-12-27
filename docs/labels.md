@@ -33,6 +33,9 @@ The system limits the path of a Unix socket to about a hundred bytes. On Linux, 
 take longer paths, as long as `/proc` is mounted and the name of the socket file, without its folder, has up to about 80
 bytes. Elsewhere, or with a longer name, give a shorter path with `--control` to both commands.
 
+One relay at a time records to a file: a second one is refused and leaves the file as it is. Some network file systems
+have no locks, and there only the control socket keeps the second relay away.
+
 The protocol is one text line per command, answered by one line:
 
 | Request | Meaning | Answer |
