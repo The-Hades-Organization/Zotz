@@ -363,3 +363,107 @@ fn given_nothing_measured_when_reading_the_docs_and_help_then_they_say_code_4_wi
     let help = String::from_utf8_lossy(&zotz(&["--help"]).stdout).into_owned();
     assert!(help.contains("also with `--min-percent`"), "{help}");
 }
+
+/// More clients than the process has file descriptors for: the relay waits, and relays and takes marks again when
+/// some of them leave.
+#[cfg(unix)]
+#[test]
+fn a_relay_without_free_descriptors_goes_on_when_there_are_some() {
+    use std::io::{Read, Write};
+    use std::net::{TcpListener, TcpStream};
+
+    let dir = workdir("relay-descriptors");
+    let recording = dir.join("session.cmzrelay");
+    // Not in the build folder: the path of a Unix socket has at most 107 bytes.
+    let control = std::env::temp_dir().join(format!("zotz-relay-{}.sock", std::process::id()));
+    let device = TcpListener::bind("127.0.0.1:0").expect("bind the device");
+    let upstream = device.local_addr().expect("the device address").to_string();
+    std::thread::spawn(move || {
+        for stream in device.incoming().map_while(Result::ok) {
+            std::thread::spawn(move || {
+                let mut reader = stream.try_clone().expect("clone the device side");
+                std::io::copy(&mut reader, &mut &stream).ok();
+            });
+        }
+    });
+
+    let mut command = Command::new("sh");
+    command
+        .args(["-c", "ulimit -n 40 && exec \"$0\" \"$@\"", env!("CARGO_BIN_EXE_zotz")])
+        .args([
+            "relay",
+            "--role",
+            "server",
+            "--listen",
+            "127.0.0.1:0",
+            "--upstream",
+            &upstream,
+        ])
+        .args(["-o", as_str(&recording), "--control", as_str(&control)])
+        .stderr(Stdio::piped());
+    let mut child = command.spawn().expect("start the relay");
+    let stderr = child.stderr.take().expect("the relay stderr is piped");
+    // Stops the relay also when an assertion fails.
+    let mut relay = RunningSimulator {
+        child,
+        address: String::new(),
+    };
+    let (sender, lines) = mpsc::channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+            if sender.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    let wait_for = |text: &str| loop {
+        let line = lines
+            .recv_timeout(ANNOUNCE_TIMEOUT)
+            .unwrap_or_else(|err| panic!("the relay never printed `{text}`: {err}"));
+        if line.contains(text) {
+            return line;
+        }
+    };
+    let announced = wait_for("relay listening on ");
+    let address = announced
+        .strip_prefix("relay listening on ")
+        .and_then(|rest| rest.split(',').next())
+        .expect("the relay address")
+        .to_string();
+
+    // The relay is stopped while the clients arrive, so that it finds them all at once: one by one, a client could take
+    // the last descriptor and give it back when the device side does not open.
+    let signal = |name: &str, relay: &RunningSimulator| {
+        let sent = Command::new("kill")
+            .args([name, &relay.child.id().to_string()])
+            .status();
+        assert!(sent.expect("run kill").success());
+    };
+    signal("-STOP", &relay);
+    let idle: Vec<TcpStream> = (0..60)
+        .map(|_| TcpStream::connect(&address).expect("the system queues the connection"))
+        .collect();
+    signal("-CONT", &relay);
+    wait_for("receiving on the listening address failed");
+    assert!(relay.child.try_wait().expect("look at the relay").is_none());
+    drop(idle);
+
+    let started = std::time::Instant::now();
+    loop {
+        // The first tries can still find the relay without descriptors for the device side.
+        let mut client = TcpStream::connect(&address).expect("the relay still listens");
+        client.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        let mut reply = [0u8; 4];
+        if client.write_all(b"ping").is_ok() && client.read_exact(&mut reply).is_ok() {
+            assert_eq!(&reply, b"ping");
+            break;
+        }
+        assert!(started.elapsed() < ANNOUNCE_TIMEOUT, "the relay does not relay again");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let marked = zotz(&["mark", "--control", as_str(&control), "after"]);
+    // The relay is killed, so it does not remove its socket.
+    std::fs::remove_file(&control).ok();
+    assert!(marked.status.success(), "{}", String::from_utf8_lossy(&marked.stderr));
+    assert!(relay.child.try_wait().expect("look at the relay").is_none());
+}

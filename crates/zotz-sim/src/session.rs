@@ -79,8 +79,9 @@ pub struct Options {
     pub timing: TimingMode,
     /// Semente do sorteio de tempo; sem ela, uma nova a cada execução (vai para o log).
     pub seed: Option<u64>,
-    /// Papel cliente em TCP: disca de novo quando a conexão cai (no ritmo medido, ou com recuo exponencial). Desligado,
-    /// a conexão que cai encerra o cliente, a menos que haja modelo de reconexão.
+    /// Client role. TCP: dial again when the connection ends (at the measured pace, or with exponential backoff). Off,
+    /// a connection that ends also ends the client, unless there is a reconnection model. UDP: wait for a server that
+    /// refuses datagrams until the session goes idle. Off, the first refusal ends the client.
     pub reconnect: bool,
     /// Servidor UDP: janela em que um pedido idêntico ao anterior é retransmissão; sem ela, vale
     /// `max(2 × tempo de resposta gravado, 1 s)`.
@@ -661,32 +662,77 @@ impl Simulator {
         let mut buffer = vec![0u8; self.options.max_message_bytes];
         let idle = self.idle_timeout();
         let mut idle_until = Instant::now() + idle;
+        let mut refused = None;
         loop {
             for mut unprompted in self.plan.due_initiatives(state, Instant::now().into_std()) {
                 if self.shape_spontaneous(session, state, &mut unprompted.response)? {
                     self.log.sent_unprompted(session, &unprompted)?;
-                    self.send_datagram(socket, None, &unprompted.response).await?;
+                    self.send_to_server(session, socket, &unprompted.response, &mut refused)
+                        .await?;
                 }
             }
             for mut spontaneous in runtime.due(&self.plan, state, &self.events, Instant::now()) {
                 if self.shape_spontaneous(session, state, &mut spontaneous.response)? {
                     self.log.sent_spontaneous(session, &spontaneous)?;
-                    self.send_datagram(socket, None, &spontaneous.response).await?;
+                    self.send_to_server(session, socket, &spontaneous.response, &mut refused)
+                        .await?;
                 }
             }
             let wake = self.next_wake(state, runtime);
             let received = tokio::select! {
-                received = socket.recv(&mut buffer) => received?,
+                received = socket.recv(&mut buffer) => match received {
+                    Ok(received) => received,
+                    Err(err) if self.waits_for_server(&err) => {
+                        self.note_refusal(session, err, &mut refused)?;
+                        continue;
+                    }
+                    Err(err) => return Err(err.into()),
+                },
                 () = sleep_until(wake.unwrap_or_else(Instant::now)), if wake.is_some() => continue,
-                () = sleep_until(idle_until) => return Ok(()),
+                // A server that was never there, or that did not come back, is a failure and not the end of a session.
+                () = sleep_until(idle_until) => return refused.map_or(Ok(()), |err| Err(SimError::Io(err))),
             };
+            refused = None;
             idle_until = Instant::now() + idle;
             if let Some(Answer { response, delay }) = self.answer(session, state, &buffer[..received])?.answer {
                 sleep(delay.unwrap_or_else(|| runtime.response_delay(&self.plan, &response))).await;
                 self.log.sent(session, &response)?;
-                self.send_datagram(socket, None, &response).await?;
+                self.send_to_server(session, socket, &response, &mut refused).await?;
             }
         }
+    }
+
+    /// Whether the UDP client goes on after `err`: nobody listens on the other side now, and it can come back.
+    fn waits_for_server(&self, err: &io::Error) -> bool {
+        self.options.reconnect && err.kind() == io::ErrorKind::ConnectionRefused
+    }
+
+    /// Logs the first refusal since the server last answered, and keeps the last one.
+    fn note_refusal(&self, session: u64, err: io::Error, refused: &mut Option<io::Error>) -> Result<(), SimError> {
+        if refused.is_none() {
+            self.log
+                .error(session, &format!("the server does not answer: {err}; waiting"))?;
+        }
+        *refused = Some(err);
+        Ok(())
+    }
+
+    /// The client side of a UDP send. A refusal is about an earlier datagram, and it keeps this one from being sent, so
+    /// it is sent again. Refused twice, it is lost, as in the network.
+    async fn send_to_server(
+        &self,
+        session: u64,
+        socket: &UdpSocket,
+        response: &Response,
+        refused: &mut Option<io::Error>,
+    ) -> Result<(), SimError> {
+        for _ in 0..2 {
+            match self.send_datagram(socket, None, response).await {
+                Err(SimError::Io(err)) if self.waits_for_server(&err) => self.note_refusal(session, err, refused)?,
+                sent => return sent,
+            }
+        }
+        Ok(())
     }
 
     /// Resumo do fim da sessão, com o estado final e os desvios quando a spec tem máquina de estados.
