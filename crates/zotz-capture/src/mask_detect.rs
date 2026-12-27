@@ -103,8 +103,14 @@ pub(crate) fn is_secret_key(name: &[u8]) -> bool {
     })
 }
 
-/// `null`, `true` and `false` are not secrets when nothing quotes them.
+/// `null`, `true` and `false` are not secrets when nothing quotes them. Neither is the bracket that opens a list or an
+/// object, alone or before one of them: `find_json_containers` reads what is inside.
 pub(crate) fn is_json_literal(value: &[u8]) -> bool {
+    let inside = value.iter().position(|byte| !b"[{".contains(byte));
+    let Some(inside) = inside else {
+        return !value.is_empty();
+    };
+    let value = &value[inside..];
     JSON_LITERALS
         .iter()
         .any(|word| value.eq_ignore_ascii_case(word.as_bytes()))
