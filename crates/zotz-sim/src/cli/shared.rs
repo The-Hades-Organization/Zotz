@@ -22,6 +22,7 @@ use super::error::CliError;
 use super::serve::{announce, bind_tcp, instance_addresses};
 use crate::Simulator;
 use crate::plan::Frame;
+use crate::session::next_connection;
 
 /// Quanto esperar pelos primeiros bytes antes de entregar a conexão ao primeiro canal (protocolo em que o dispositivo
 /// fala primeiro, ou cliente calado).
@@ -189,12 +190,14 @@ impl SharedPort {
         loop {
             tokio::select! {
                 _ = stop.wait_for(|stop| *stop) => break,
-                accepted = listener.accept() => match accepted {
-                    Ok((stream, _peer)) => {
+                accepted = next_connection(&listener, |err| {
+                    eprintln!("shared port {}: accept failed: {err}", self.address);
+                    Ok(())
+                }) => {
+                    if let Ok(stream) = accepted {
                         routing.spawn(Arc::clone(&self).route(stream, instance));
                     }
-                    Err(err) => eprintln!("shared port {}: accept failed: {err}", self.address),
-                },
+                }
                 Some(_) = routing.join_next(), if !routing.is_empty() => {}
             }
         }
