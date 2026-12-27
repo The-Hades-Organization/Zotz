@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- Message type ids, field names, state ids and JSON paths with line breaks, quotes or backticks are written correctly by every `emit` output, the report and the diagrams.
+- `emit fuzz` refuses message types that take more than 4 MiB together, instead of running out of memory.
+
 ## [0.5.1] - 2026-12-27
 
 Zotz can now be installed without compiling. The commands, the specification format and the hooks are the same as in 0.5.0.

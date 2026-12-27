@@ -532,6 +532,46 @@ fn generated_crate_builds_runs_and_keeps_the_users_hooks_on_regeneration() {
     assert_eq!(std::fs::read_to_string(&marker).expect("the hook ran"), "opened 1");
 }
 
+/// The same specification with `suffix` added to the protocol name, to every message type id and to every field name.
+fn rename_with(spec: &Path, suffix: &str) {
+    fn walk(value: &mut serde_json::Value, names: &[String], suffix: &str) {
+        match value {
+            serde_json::Value::String(text) if names.contains(text) => text.push_str(suffix),
+            serde_json::Value::Array(items) => items.iter_mut().for_each(|item| walk(item, names, suffix)),
+            serde_json::Value::Object(entries) => entries.values_mut().for_each(|item| walk(item, names, suffix)),
+            _ => {}
+        }
+    }
+    let mut document: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(spec).expect("read the spec")).expect("JSON");
+    let text = |value: &serde_json::Value| value.as_str().expect("a name").to_owned();
+    let mut names = vec![text(&document["protocol"]["name"])];
+    for message in document["messages"].as_array().expect("messages") {
+        names.push(text(&message["id"]));
+        names.extend(
+            message["fields"]
+                .as_array()
+                .expect("fields")
+                .iter()
+                .map(|f| text(&f["name"])),
+        );
+    }
+    walk(&mut document, &names, suffix);
+    std::fs::write(spec, document.to_string()).expect("write the spec");
+}
+
+#[test]
+fn a_crate_from_names_with_line_breaks_and_quotes_builds() {
+    let dir = workdir("odd-names");
+    let capture = repo_root().join("corpus/modbus/capture.pcap");
+    let spec = dir.join("spec.json");
+    zotz(&["infer", capture.to_str().unwrap(), "-o", spec.to_str().unwrap()]);
+    rename_with(&spec, "\n} not rust `\r\" */ \\\" \u{2028}not rust \u{202e}");
+    let crate_dir = dir.join("crate");
+    emit_named(&spec, &capture, &crate_dir, "odd-names", &[]);
+    build(&crate_dir, "odd-names");
+}
+
 #[test]
 fn a_crate_name_that_is_not_an_identifier_is_refused() {
     let dir = workdir("bad-name");

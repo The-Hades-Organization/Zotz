@@ -13,6 +13,7 @@ mod layout;
 mod nom_crate;
 mod report;
 mod simulator;
+mod text;
 
 pub use diagram::{DiagramError, DiagramFormat, render_diagram};
 pub use dissector::{
