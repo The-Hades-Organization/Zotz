@@ -178,6 +178,7 @@ fn find_key_values(data: &[u8], keys: &[&str], prefixes: &Prefixes<'_>, kind: Se
                 if let Some(span) = value_after_key(data, index, index + length, kind) {
                     index = span.end.max(index + length);
                     spans.push(span);
+                    spans.extend(quoted_after(data, &span));
                     continue;
                 }
                 index += length;
@@ -186,6 +187,26 @@ fn find_key_values(data: &[u8], keys: &[&str], prefixes: &Prefixes<'_>, kind: Se
         }
         index += 1;
     }
+}
+
+/// The quoted text of `key: name="value"`, where the unquoted value (`name=`) ends at the quote. The scan does not jump
+/// over it: when the quote closes instead (`"token=YWJj=" pin="1"`), what follows can be another pair.
+fn quoted_after(data: &[u8], value: &Span) -> Option<Span> {
+    let is_quote = |byte: Option<&u8>| matches!(byte, Some(b'"' | b'\''));
+    let quoted_itself = value.start > 0 && is_quote(data.get(value.start - 1));
+    if quoted_itself || !matches!(data[value.end - 1], b'=' | b':') || !is_quote(data.get(value.end)) {
+        return None;
+    }
+    let start = value.end + 1;
+    let end = data[start..]
+        .iter()
+        .position(|byte| *byte == data[value.end] || matches!(byte, b'\r' | b'\n'))
+        .map_or(data.len(), |offset| start + offset);
+    (start < end).then_some(Span {
+        start,
+        end,
+        kind: value.kind,
+    })
 }
 
 fn skip_spaces(data: &[u8], mut index: usize) -> usize {
@@ -463,6 +484,17 @@ mod tests {
         let hits = found(r#"{"authToken": "abc", "userPassword":"def"} deviceSerial=ghi APIToken=jkl"#);
         let values: Vec<&str> = hits.iter().map(|(value, _)| value.as_str()).collect();
         assert_eq!(values, ["abc", "def", "ghi", "jkl"]);
+    }
+
+    #[test]
+    fn a_pair_as_the_value_is_masked_with_its_quoted_part() {
+        let values = |text: &str| found(text).into_iter().map(|(value, _)| value).collect::<Vec<_>>();
+        assert_eq!(values(r#"digestAuth=username="operator""#), ["username=", "operator"]);
+        assert_eq!(values(r#"httpAuth: user="bob""#), ["user=", "bob"]);
+        assert_eq!(values(r#"x="token=YWJj=""#), ["YWJj="]);
+        let next = r#"x="token=YWJj=" password="abc""#;
+        assert_eq!(values(next), ["YWJj=", " password=", "abc"]);
+        assert_eq!(values(r#"{"token":"YWJj=","mode":"fast"}"#), ["YWJj="]);
     }
 
     #[test]
