@@ -245,3 +245,60 @@ async fn given_no_relay_when_a_mark_is_sent_then_the_error_is_a_connect_failure(
     let result = send_command(&missing, &ControlCommand::Mark("login".into())).await;
     assert!(matches!(result, Err(ControlError::Connect(..))));
 }
+
+/// The path is longer than the address of a Unix socket can hold.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn given_a_long_control_path_when_marking_then_the_socket_is_there_for_the_owner_only() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = std::env::temp_dir().join(format!("zotz-long-{}-{}", std::process::id(), "f".repeat(150)));
+    std::fs::create_dir_all(&dir).expect("create the folder");
+    let control = dir.join("session.rec.sock");
+    let config = || {
+        let mut config = RelayConfig::new(DeviceRole::Server, loopback(), loopback());
+        config.control = Some(control.clone());
+        config
+    };
+    // Left by a relay that was killed.
+    let folder = std::fs::File::open(&dir).expect("open the folder");
+    let short = format!(
+        "/proc/self/fd/{}/session.rec.sock",
+        std::os::fd::AsRawFd::as_raw_fd(&folder)
+    );
+    drop(std::os::unix::net::UnixListener::bind(short).expect("leave a socket"));
+
+    let relay = Relay::bind(config(), SharedBuf::default()).await.expect("bind");
+    let (stop, stopped) = oneshot::channel::<()>();
+    let task = tokio::spawn(relay.run(async move {
+        stopped.await.ok();
+    }));
+    let mode = std::fs::metadata(&control).expect("the socket").permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+    send_command(&control, &ControlCommand::Mark("login".into()))
+        .await
+        .expect("mark");
+    let second = Relay::bind(config(), SharedBuf::default()).await;
+    let refused = second
+        .err()
+        .expect("a second relay must not take the socket")
+        .to_string();
+    assert!(refused.contains("another relay is already listening"), "{refused}");
+
+    stop.send(()).expect("relay running");
+    task.await.expect("join").expect("relay ok");
+    assert!(!control.exists(), "the control socket must be removed on shutdown");
+    std::fs::remove_dir_all(&dir).expect("remove the folder");
+}
+
+#[tokio::test]
+async fn given_a_file_name_too_long_for_a_socket_when_used_then_the_error_says_what_to_do() {
+    let control = std::env::temp_dir().join("n".repeat(200));
+    let mut config = RelayConfig::new(DeviceRole::Server, loopback(), loopback());
+    config.control = Some(control.clone());
+    let relay = Relay::bind(config, SharedBuf::default()).await;
+    let refused = relay.err().expect("the name does not fit").to_string();
+    assert!(refused.contains("shorter one with --control"), "{refused}");
+    let mark = send_command(&control, &ControlCommand::End).await.unwrap_err();
+    assert!(matches!(mark, ControlError::Connect(..)), "{mark}");
+}
