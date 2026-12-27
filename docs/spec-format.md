@@ -1,6 +1,6 @@
 # Specification format
 
-The specification is one JSON file, the single source of every Zotz output ([architecture.md](architecture.md)). The model lives in `crates/zotz-spec`; this page describes what ends up on disk. v0.1.0 covers protocol, message types, fields and the per-response fidelity record. Checksums and session ids arrived in v0.2.0 as additions; the state machine follows in the same release.
+The specification is one JSON file, the single source of every Zotz output ([architecture.md](architecture.md)). The model lives in `crates/zotz-spec`; this page describes what ends up on disk.
 
 ## Schema version
 

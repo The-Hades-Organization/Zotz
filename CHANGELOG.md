@@ -4,6 +4,42 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-27
+
+This version only stabilises. The specification file, the command line and the hooks are stable from now on: [docs/stability.md](https://github.com/The-Hades-Organization/Zotz/blob/v0.6.0/docs/stability.md) says what that covers and how it can change.
+
+If you are on 0.5.1 or older, first follow the Security section of [0.5.2](https://github.com/The-Hades-Organization/Zotz/releases/tag/v0.5.2): it says which generated crates to make again and which shared files to look at.
+
+Specifications, hooks and generated crates of 0.5 keep working, and nothing has to be converted. A simulator you already generated gets the fixes below only when you build it again with the 0.6.0 crates; if its `Cargo.toml` names a tag, change it to `v0.6.0`. Check these three points:
+
+- A script that skipped the first line of `mask --json` or `export --json` has to stop doing that: the output is now only the JSON.
+- A simulator with several channels that used to start with some of them missing now stops with an error. Give each channel its own port with `--listen <channel>=<address>`. TCP channels can still share exactly the same address.
+- `--camazotz-path`, `--camazotz-git` and `--camazotz-rev` print a warning. Use `--zotz-path`, `--zotz-git` and `--zotz-rev`.
+
+### Added
+
+- [docs/stability.md](https://github.com/The-Hades-Organization/Zotz/blob/v0.6.0/docs/stability.md), and tests that compare the commands, the options and the hook API with what is promised there.
+- Specifications of earlier schema versions are read and upgraded in memory. There is still only version 1; files written by 0.5.1 are kept in the tests. The error for a newer version says that the file comes from a newer Zotz.
+- `corpus/scripts/measure.py` measures the fidelity of a `zotz` binary on the whole corpus and writes the table of [docs/fidelity.md](https://github.com/The-Hades-Organization/Zotz/blob/v0.6.0/docs/fidelity.md#measured-on-the-corpus). The results of each version are kept in `docs/fidelity/`, and CI fails when a figure is not the recorded one.
+- [docs/sanitizing.md](https://github.com/The-Hades-Organization/Zotz/blob/v0.6.0/docs/sanitizing.md#check-the-file-before-you-share-it) says what masking does not find, and that the file has to be checked before it is shared.
+- [docs/cli.md](https://github.com/The-Hades-Organization/Zotz/blob/v0.6.0/docs/cli.md) lists every exit code and the top-level keys of the `--json` outputs.
+
+### Changed
+
+- The old option names `--camazotz-path`, `--camazotz-git` and `--camazotz-rev` still work and now print a warning with the new name.
+- Active learning, mutated resend, serial, CAN, USB and eBPF moved to after 1.0 in the [roadmap](https://github.com/The-Hades-Organization/Zotz/blob/v0.6.0/docs/roadmap.md#after-10).
+
+### Fixed
+
+- A simulator with several channels whose ports would collide (overlapping ranges with `--instances`, or `0.0.0.0` and a specific address on the same port) stops with a usage error that names both channels, instead of starting with some of them missing.
+- A TCP and a UDP channel can listen on the same address and port.
+- `zotz sims run` refuses the conflict between a fleet on every interface and one on a specific address.
+- `mask --json` and `export --json` print only the JSON document on the standard output. The sentence that came before it goes to the standard error.
+- `zotz sims config save --json` and `zotz sims config delete --json` print JSON. They printed text.
+- `mask` says what is wrong with a specification it cannot read, such as a newer schema version.
+- `mask` and `export --sanitize` read the pair inside the value of another key (`httpAuth: user: bob`).
+- Message types whose id is a name the output uses for itself (`message`, `byte`), that differ only in case or punctuation (`a`, `A`), or that have the name of a part of another type (`ask` and `ask_body`) get different names in the output of `emit fuzz`, `emit nom` and `emit simulator`. Before, depending on the output, the generated crate did not compile or the grammar kept only one of them.
+
 ## [0.5.2] - 2026-12-27
 
 Security release. The commands, the specification format and the hooks are the same as in 0.5.1.

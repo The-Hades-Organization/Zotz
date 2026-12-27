@@ -10,7 +10,7 @@ O Zotz transforma tráfego capturado em um simulador do dispositivo. Você entre
 
 [Site](https://zotz-hades.vercel.app/pt-br/)
 
-> **Estado:** pré-1.0, versão atual 0.5.2. A fidelidade varia com o protocolo: veja os [resultados medidos](#resultados-medidos) antes de depender de um simulador. Os limites conhecidos estão no [CHANGELOG.md](CHANGELOG.md) e os próximos passos em [docs/roadmap.md](docs/roadmap.md).
+> **Estado:** pré-1.0, versão atual 0.6.0. O arquivo de especificação, a linha de comando e os ganchos são [estáveis](docs/stability.md). A fidelidade varia com o protocolo: veja os [resultados medidos](#resultados-medidos) antes de depender de um simulador. Os limites conhecidos estão no [CHANGELOG.md](CHANGELOG.md) e os próximos passos em [docs/roadmap.md](docs/roadmap.md).
 
 O projeto se chamava Camazotz até a versão 0.5.0. *Zotz* quer dizer morcego em várias línguas maias, e Camazotz é o deus-morcego do Xibalbá. O morcego entende um espaço que não vê pelo eco que volta; o Zotz faz o mesmo com protocolos.
 
@@ -37,7 +37,7 @@ O binário tem todos os comandos, com estes limites:
 | Para fazer isto | Também é preciso |
 |---|---|
 | Inferir, simular, medir, comparar, revisar, gerar o dissector, a descrição Kaitai, o código do parser e os relatórios | Nada |
-| `emit simulator` | O código-fonte dos crates do Zotz, dos quais o crate gerado depende: um clone (`--zotz-path DIR`) ou o repositório numa tag (`--zotz-git https://github.com/The-Hades-Organization/Zotz --zotz-rev v0.5.2`) |
+| `emit simulator` | O código-fonte dos crates do Zotz, dos quais o crate gerado depende: um clone (`--zotz-path DIR`) ou o repositório numa tag (`--zotz-git https://github.com/The-Hades-Organization/Zotz --zotz-rev v0.6.0`) |
 | Compilar o simulador gerado (`emit simulator --build`, `sims build`) | Rust 1.88 ou mais novo e um linker C. O executável que sai não precisa deles nem do código-fonte |
 | `capture`, de uma interface de rede | Compilar a partir do repositório com `--features live` e a libpcap. O `relay` funciona no binário |
 | A interface gráfica | Compilar a pasta [`gui/`](docs/sims-manager.md#the-desktop-interface), com Rust 1.100 ou mais novo e as bibliotecas de sistema listadas lá |
@@ -47,7 +47,7 @@ O binário tem todos os comandos, com estes limites:
 Os exemplos usam as capturas do repositório. Clone-o para segui-los, mesmo que tenha instalado o binário:
 
 ```sh
-git clone --depth 1 --branch v0.5.2 https://github.com/The-Hades-Organization/Zotz zotz
+git clone --depth 1 --branch v0.6.0 https://github.com/The-Hades-Organization/Zotz zotz
 cd zotz
 ```
 
@@ -152,7 +152,7 @@ Parcela das trocas que passa em cada nível, em parte do [corpus de testes](corp
 
 `-` quer dizer que o nível não se aplica ou não pôde ser medido. No `modbus` e no `statusbyte`, o N4 é zero porque o Zotz deixou algumas respostas gravadas sem o pedido delas e as contou como mensagens espontâneas. Das 31 pastas do corpus, 21 medem 100% em N1. A [tabela completa](docs/fidelity.md#measured-on-the-corpus) traz todas, com as contagens e os comandos.
 
-Os números vêm de `zotz infer` seguido de `zotz fidelity` sobre a mesma captura, na versão 0.5.0. Eles dizem o quanto o simulador reproduz o que foi gravado, não como responde a pedidos que nunca foram capturados. A maior parte do corpus é sintética, feita para este projeto.
+Os números vêm de `zotz infer` seguido de `zotz fidelity` sobre a mesma captura, na versão 0.6.0. Eles dizem o quanto o simulador reproduz o que foi gravado, não como responde a pedidos que nunca foram capturados. A maior parte do corpus é sintética, feita para este projeto.
 
 ## Quando usar
 
@@ -193,11 +193,11 @@ Ver [docs/architecture.md](docs/architecture.md).
 
 - Tráfego cifrado sem a chave é detectado e avisado, não analisado.
 - A lógica interna do dispositivo (N5) e o que nunca apareceu numa captura não são inferidos.
-- Os modos ativos (sondagem, mutação) servem só para validar e só rodam com flag explícita contra um alvo declarado.
+- O Zotz só aprende com tráfego gravado. Sondar o dispositivo para aprender mais e reenviar mensagens alteradas ainda não existem; estão planejados para [depois da 1.0](docs/roadmap.md#after-10). `diff`, `fidelity` e `accept` podem enviar requisições a um dispositivo: o do endereço que você indicar ou, com `--allow-active`, o primeiro que se conectar à porta que você abrir.
 
 ## Uso responsável
 
-Capture só o tráfego que você tem autorização para capturar. Em dispositivos de produção, só de forma passiva; `relay` e modos ativos ficam para equipamento de bancada ou de homologação. Um simulador nunca pode se apresentar com a identidade (serial, MAC) de um dispositivo real em produção. Ver [SECURITY.md](SECURITY.md).
+Capture só o tráfego que você tem autorização para capturar. Em dispositivos de produção, só de forma passiva; `relay`, `diff`, `accept` e o `fidelity` contra um dispositivo real ficam para equipamento de bancada ou de homologação. Um simulador nunca pode se apresentar com a identidade (serial, MAC) de um dispositivo real em produção. Ver [SECURITY.md](SECURITY.md).
 
 ## Desenvolvimento
 
