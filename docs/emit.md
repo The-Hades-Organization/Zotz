@@ -133,8 +133,8 @@ gets the first channel after the 1 s wait.
 
 Channels whose ports meet in any other way are refused before any port is opened, with exit code `2` and a message that
 names both channels and the first address they have in common. This happens when the port ranges of two fleets overlap
-(manifest ports `7600` and `7601` with `--instances 2`), or when one channel listens on every interface (`0.0.0.0`) and
-another on the same port of one address. Give one of them another address with `--listen <channel>=<addr>`.
+(manifest ports `7600` and `7601` with `--instances 2`), or when one channel listens on every interface (`0.0.0.0`,
+or `[::]`, which takes IPv4 too) and another on the same port of one address. Give one of them another address with `--listen <channel>=<addr>`.
 
 A channel that fails (a taken port, a fatal error in its loop) does not stop the others: it is reported at once, and
 when the others end the process exits with `1` (`2` when every failure is a usage error) and names each failed channel
