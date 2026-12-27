@@ -8,7 +8,7 @@ pub(crate) struct Decoded {
     pub text: Vec<u8>,
     start: usize,
     /// The text has [`NOT_A_LINE`] before what was decoded.
-    marked: bool,
+    pub marked: bool,
     /// The places in the text that were codes, each two bytes longer in the original.
     codes: Vec<usize>,
 }

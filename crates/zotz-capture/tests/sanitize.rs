@@ -441,3 +441,22 @@ fn a_connection_without_its_syn_starts_a_line() {
     );
     assert!(payloads[1].starts_with(b"Authorization: Bearer ") && !contains(&payloads[1], b"S3cr3tAA"));
 }
+
+#[test]
+fn connections_with_the_same_numbers_keep_their_content() {
+    let secret = b"user=bob&password=S3cr3tAA&x=1";
+    let payloads = sanitized_payloads(
+        "same-numbers.pcap",
+        vec![
+            syn_frame(100),
+            tcp_frame(true, 101, secret),
+            syn_frame(100),
+            tcp_frame(true, 101, b"GET / HTTP/1.1"),
+            tcp_frame(true, 115, b"\r\nHost: x\r\n"),
+        ],
+    );
+    assert!(payloads[1].starts_with(b"user=") && payloads[1].ends_with(b"&x=1"));
+    assert!(!contains(&payloads[1], b"S3cr3tAA"));
+    assert_eq!(payloads[3], b"GET / HTTP/1.1");
+    assert_eq!(payloads[4], b"\r\nHost: x\r\n");
+}

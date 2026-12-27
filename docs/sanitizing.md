@@ -24,7 +24,7 @@ sensitive), `--seed <N>` (reproducible mapping; random by default), `--json` (th
     called `value`, `data`, `text`, `content`, `name` or `id` masked.
   - In text: after `:`, `=`, `=>` or `:=`, and after `PASS` and `LOGIN`. When the key opens its line, the value
     goes to the end of the line or to the next `name=` or `name: `, spaces and commas included.
-  - Percent-encoded once or twice (`password%3Da`, `%22password%22%3A%5B%22a%22%5D`), in any of these forms.
+  - Percent-encoded once or twice (`password%3Da`, `%22password%22%3A%5B%22a%22%5D`), in these forms except the commands.
   - The user and the password of a URL (`rtsp://user:password@host`).
 - Serials: the value after keys such as `serial`, `serialNumber`, `deviceid`, `imei`, in the same forms, and constant
   alphanumeric identifiers in identification responses.

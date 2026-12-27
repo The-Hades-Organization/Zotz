@@ -81,17 +81,18 @@ const MAX_OCTET: u32 = 255;
 /// (credencial, serial, MAC, IP).
 pub fn find_sensitive(data: &[u8]) -> Vec<Span> {
     let mut spans = Vec::new();
-    find_named(data, 0, &mut spans);
+    find_named(data, 0, 0, &mut spans);
     find_macs(data, &mut spans);
     find_ipv4(data, &mut spans);
     resolve_overlaps(spans)
 }
 
-/// The values that a known key names. `depth` is how many times `data` was decoded.
-fn find_named(data: &[u8], depth: usize, spans: &mut Vec<Span>) {
+/// The values that a known key names. `depth` is how many times `data` was decoded, and `mark` the length of what was put
+/// before it then.
+fn find_named(data: &[u8], depth: usize, mark: usize, spans: &mut Vec<Span>) {
     let prefixes = Prefixes::declared_in(data);
     find_key_values(data, CREDENTIAL_KEYS, &prefixes, SensitiveKind::Credential, spans);
-    find_auth_headers(data, spans);
+    find_auth_headers(data, mark, spans);
     find_key_values(data, SERIAL_KEYS, &prefixes, SensitiveKind::Serial, spans);
     find_xml_values(data, spans);
     find_json_containers(data, spans);
@@ -99,7 +100,7 @@ fn find_named(data: &[u8], depth: usize, spans: &mut Vec<Span>) {
     if depth < MAX_DEPTH {
         for run in decode_runs(data) {
             let mut inside = Vec::new();
-            find_named(&run.text, depth + 1, &mut inside);
+            find_named(&run.text, depth + 1, usize::from(run.marked), &mut inside);
             spans.extend(inside.into_iter().filter(|span| span.start < span.end).map(|span| {
                 let (start, end) = run.original(span.start, span.end);
                 Span { start, end, ..span }
@@ -353,8 +354,8 @@ pub(crate) fn value_extent(data: &[u8], start: usize) -> Option<(usize, usize)> 
 }
 
 /// Linhas `Cabeçalho: valor`: autenticação (valor depois do esquema) e cookies (valor de cada par).
-fn find_auth_headers(data: &[u8], spans: &mut Vec<Span>) {
-    let mut line_start = 0;
+fn find_auth_headers(data: &[u8], start: usize, spans: &mut Vec<Span>) {
+    let mut line_start = start;
     while line_start < data.len() {
         let line_end = data[line_start..]
             .iter()
@@ -725,6 +726,8 @@ mod tests {
             "%22password%22%3A%5B%22%%22%5D",
             "%7B%22name%22%3A%22password%22%2C%22value%22%3A%22%%22%7D",
             "password%253D%",
+            "\"Authorization%3A%20Bearer%20%\"",
+            "h=1&Cookie%3A%20sid%3D%",
             "u=rtsp%3A%2F%2Fadmin%3A%%40host",
             r#"{"passwords":["%"]}"#,
             r#"{"tokens":[{"id":"%"}]}"#,
