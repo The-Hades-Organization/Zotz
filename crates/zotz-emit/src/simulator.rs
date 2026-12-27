@@ -20,8 +20,8 @@ const KEYWORDS: &[&str] = &[
     "try", "type", "typeof", "union", "unsafe", "unsized", "use", "virtual", "where", "while", "yield",
 ];
 
-/// De onde o crate gerado tira `zotz-sim` e `zotz-spec`. Não há a opção de versão do crates.io: os crates não
-/// estão publicados, e quem registrasse os nomes rodaria código no build de cada simulador gerado.
+/// Where the generated crate gets `zotz-sim` and `zotz-spec`. A version from crates.io is not an option yet: the
+/// source is always one the caller names.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ZotzSource {
     /// Caminho local do repositório do Zotz (a raiz que contém `crates/`).

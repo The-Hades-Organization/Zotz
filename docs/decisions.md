@@ -12,7 +12,7 @@
 | 2026-11-28 | Generic tool: no company, product or proprietary protocol of a test target is named anywhere in the repository | Camazotz is independent of the targets used to test it |
 | 2026-11-28 | Test targets, captures and results stay outside the repository; only public protocols go into the corpus | Targets may be confidential; the corpus must be shareable |
 | 2026-11-28 | Every simulator response records its level and fallback reason; a response plan is accepted only if it reproduces its own recordings | Makes the gap to the next level visible per message; validation built into inference |
-| 2026-11-28 | Repository private, crates not published (`publish = false`). Superseded: the repository is now public, under MIT; the crates are still not published | Design phase; licence not chosen yet |
+| 2026-11-28 | Repository private, crates not published (`publish = false`). Superseded: the repository is now public, under MIT; the crates are on crates.io since 1.0.1 | Design phase; licence not chosen yet |
 | 2026-11-28 | Specification format: JSON (`serde_json`) | Unambiguous, easy to validate and to read from other tools |
 | 2026-11-28 | `relay`, `simulate` and `diff` run on `tokio` | Many connections, many instances (v0.2.0) and keepalive/timeout timers (N4) |
 | 2026-11-28 | `diff` compares field by field: dynamic fields are checked by their rule (a counter grows, a CRC matches) instead of being ignored | Catches a simulator that sends a wrong counter or CRC, which byte equality with dynamic fields masked would hide |
