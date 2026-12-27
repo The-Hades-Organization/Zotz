@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
-## [0.5.1] - 2026-12-24
+## [0.5.1] - 2026-12-27
 
 Zotz can now be installed without compiling. The commands, the specification format and the hooks are the same as in 0.5.0.
 

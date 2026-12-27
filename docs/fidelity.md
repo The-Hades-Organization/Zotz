@@ -171,4 +171,5 @@ What the low figures mean:
 - `mixseg`: the inference pairs no request with a response, so the simulator answers nothing. Its N4 share counts the recorded responses, which without a pair look like unprompted messages.
 - `bannerbin`: short commands with no length prefix, several per segment, and a device that speaks first. Most requests get no equivalent response.
 - N0 of `textrpc`, `textrpc-real` and `crcframe`: the bytes differ because identifiers, times or checksums are recalculated. That is what N1 checks.
-- N4 at 0% in `modbus`, `mqtt`, `statusbyte`, `headermix` and `xorlen`: the messages the recording has without a request are not sent by the simulator at the recorded rhythm.
+- N4 at 0% in `modbus`: the recording has no unprompted message, all 150 responses answer a request. Zotz left 5 of them without their request and counted them as unprompted.
+- N4 at 0% in `mqtt`, `statusbyte`, `headermix` and `xorlen`: the messages the recording has without a request are not sent by the simulator at the recorded rhythm.
