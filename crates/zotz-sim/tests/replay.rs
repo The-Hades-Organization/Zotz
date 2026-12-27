@@ -4,6 +4,7 @@
 //! resposta com contador) e 0x03 (ack, um byte sem campo dinâmico); respostas são o pedido com o bit 0x80.
 
 use std::io::{self, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -12,8 +13,8 @@ use tokio::net::{TcpListener, TcpStream, UdpSocket};
 use tokio::sync::oneshot;
 use tokio::time::timeout;
 use zotz_sim::{
-    DiffConfig, Expectation, Frame, LinkOptions, ListenConfig, Options, Plan, RecordedMessage, Recording,
-    ResponseFraming, ScriptStep, SessionLog, SimError, Simulator, Target, run_acceptance, run_diff,
+    Call, DiffConfig, Expectation, Frame, Hooks, LinkOptions, ListenConfig, Options, Plan, RecordedMessage, Recording,
+    ReplyEdit, ResponseFraming, ScriptStep, SessionLog, SimError, Simulator, Target, run_acceptance, run_diff,
 };
 use zotz_spec::{
     Confidence, DeviceRole, Direction, EchoRule, Endianness, FallbackReason, FidelityLevel, Field, FieldRule,
@@ -404,6 +405,42 @@ async fn udp_server_answers_each_datagram() {
 
     stop.send(()).unwrap();
     timeout(WAIT, task).await.unwrap().unwrap().unwrap();
+}
+
+/// The first reply is longer than a datagram can be.
+#[derive(Default)]
+struct FirstReplyTooLong(AtomicBool);
+
+impl Hooks for FirstReplyTooLong {
+    fn before_respond(&self, _call: &Call<'_>, edit: &mut ReplyEdit) {
+        if !self.0.swap(true, Ordering::Relaxed) {
+            edit.replace_all(vec![0; 70_000]);
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_datagram_that_cannot_be_sent_does_not_stop_the_udp_server() {
+    let (simulator, log) = simulator(udp_plan(DeviceRole::Server), Options::default());
+    let simulator = simulator.with_hooks(Arc::new(FirstReplyTooLong::default()));
+    let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let address = socket.local_addr().unwrap();
+    let task = tokio::spawn(async move { simulator.serve_udp(socket, std::future::pending()).await });
+
+    let client = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    client.connect(address).await.unwrap();
+    client.send(&STATUS_REQUEST).await.unwrap();
+    client.send(&ACK_REQUEST).await.unwrap();
+    assert_eq!(receive(&client).await, ACK_RESPONSE);
+    assert!(!task.is_finished());
+    let failed = |entry: &serde_json::Value| {
+        entry["event"] == "error"
+            && entry["detail"]
+                .as_str()
+                .is_some_and(|detail| detail.starts_with("send to "))
+    };
+    assert!(log.entries().iter().any(failed), "{:?}", log.entries());
+    task.abort();
 }
 
 /// Servidor UDP em loopback sobre o plano gravado; o resultado é o endereço, o log e o que para o servidor.

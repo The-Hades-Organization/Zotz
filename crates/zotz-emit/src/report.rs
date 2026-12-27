@@ -11,6 +11,8 @@ use zotz_spec::{
     read_leaf,
 };
 
+use crate::text::{code_span, one_line, prose};
+
 /// Campo com confiança abaixo deste valor entra nos avisos.
 pub const LOW_CONFIDENCE_THRESHOLD: f64 = 0.7;
 /// Quantos exemplos em hex cada tipo de mensagem mostra.
@@ -73,10 +75,10 @@ fn write_overview(out: &mut String, spec: &Spec, context: &ReportContext) {
     out.push_str("## Overview\n\n| | |\n|---|---|\n");
     let _ = writeln!(out, "| Transport | {} |", transport_name(protocol.transport));
     let _ = writeln!(out, "| Port | {port} |");
-    let _ = writeln!(out, "| Framing | {} |", cell(framing));
+    let _ = writeln!(out, "| Framing | {} |", cell(&prose(framing)));
     let _ = writeln!(out, "| Device role | {} |", device_role_text(protocol.device_role));
     if let Some(decryption) = &protocol.decryption {
-        let _ = writeln!(out, "| Decryption | {} |", decryption_text(decryption));
+        let _ = writeln!(out, "| Decryption | {} |", cell(&decryption_text(decryption)));
     }
     let _ = writeln!(
         out,
@@ -88,9 +90,9 @@ fn write_overview(out: &mut String, spec: &Spec, context: &ReportContext) {
 /// `TLS 1.3`, `TLS 1.2, 1.3` ou `plugin xor-autokey`; nunca caminho nem chave.
 fn decryption_text(decryption: &zotz_spec::Decryption) -> String {
     match decryption.method {
-        zotz_spec::DecryptionMethod::Tls => format!("TLS {}", decryption.versions.join(", ")),
+        zotz_spec::DecryptionMethod::Tls => format!("TLS {}", prose(&decryption.versions.join(", "))),
         zotz_spec::DecryptionMethod::Plugin => {
-            format!("plugin {}", decryption.name.as_deref().unwrap_or("unnamed"))
+            format!("plugin {}", prose(decryption.name.as_deref().unwrap_or("unnamed")))
         }
     }
 }
@@ -148,7 +150,7 @@ fn write_states(out: &mut String, spec: &Spec) {
         code(&machine.initial)
     );
     for note in &machine.notes {
-        let _ = writeln!(out, "- {note}");
+        let _ = writeln!(out, "- {}", prose(note));
     }
     if !machine.notes.is_empty() {
         out.push('\n');
@@ -376,7 +378,7 @@ fn node_class_text(class: &NodeClass) -> String {
         NodeClass::Echo {
             request_path: Some(path),
             ..
-        } => format!("echo of {path}"),
+        } => format!("echo of {}", one_line(path)),
         NodeClass::Echo {
             request_field: Some(index),
             ..
@@ -462,7 +464,7 @@ fn write_selectors(out: &mut String, spec: &Spec, message: &MessageType) {
         let _ = writeln!(
             out,
             "| {} | {} | {} | {:.2} | {:.2} |",
-            cell(&source),
+            cell(&prose(&source)),
             if selector.echoed { "yes" } else { "no" },
             selector.distinct_values,
             selector.coverage,
@@ -482,9 +484,9 @@ fn json_range_text(field: &JsonField) -> String {
 
 fn json_class_text(class: &JsonClass) -> String {
     match class {
-        JsonClass::Constant { value } => format!("constant `{value}`"),
+        JsonClass::Constant { value } => format!("constant {}", code_span(&value.to_string())),
         JsonClass::Enumeration { values } => {
-            let list: Vec<String> = values.iter().map(|value| format!("`{value}`")).collect();
+            let list: Vec<String> = values.iter().map(|value| code_span(&value.to_string())).collect();
             format!("enumeration {{{}}}", list.join(", "))
         }
         JsonClass::Counter { step: Some(step) } => format!("counter (step {step})"),
@@ -494,7 +496,11 @@ fn json_class_text(class: &JsonClass) -> String {
             format,
             offset_from,
             seconds,
-        } => format!("timestamp ({}), {seconds:+} s from `{offset_from}`", format.as_str()),
+        } => format!(
+            "timestamp ({}), {seconds:+} s from {}",
+            format.as_str(),
+            code_span(offset_from)
+        ),
         JsonClass::Volatile => "volatile".to_string(),
         JsonClass::Echo { request_path } => format!("echo of {}", code(request_path)),
         JsonClass::ListLength { of } => format!("length of {}", code(of)),
@@ -775,10 +781,10 @@ fn fallback_text(reason: FallbackReason) -> &'static str {
 
 /// Texto em código inline; ids e nomes vêm da especificação e podem ter crases ou barras verticais.
 fn code(text: &str) -> String {
-    format!("`{}`", text.replace('`', "'").replace('|', "/"))
+    code_span(text).replace('|', "/")
 }
 
 /// Texto numa célula de tabela: a barra vertical fecharia a célula.
 fn cell(text: &str) -> String {
-    text.replace('|', "\\|")
+    one_line(text).replace('|', "\\|")
 }
