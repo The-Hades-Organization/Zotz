@@ -132,7 +132,11 @@ pub fn mask(args: &MaskArgs) -> Result<(), CliError> {
             records: 0,
         })
     } else {
-        let mut spec = load_spec(&args.input).map_err(|_| {
+        let mut spec = load_spec(&args.input).map_err(|err| {
+            // A JSON object was meant as a specification: its own error says what is wrong with it.
+            if std::fs::read_to_string(input).is_ok_and(|text| text.trim_start().starts_with('{')) {
+                return err;
+            }
             CliError::failure(format!(
                 "{}: not a capture, a recording or a specification",
                 input.display()
