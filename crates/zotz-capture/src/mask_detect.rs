@@ -195,10 +195,12 @@ fn find_key_values(data: &[u8], keys: &[&str], prefixes: &Prefixes<'_>, kind: Se
 /// Where a key ends the value, with or without its separator: the `user:` of `httpAuth: user: bob`, the `password:` of
 /// `auth: new_password: abc`. The value of that key is still to come, so the scan goes on at it.
 fn key_at_end(value: &[u8], keys: &[&str]) -> Option<usize> {
-    let name = value
-        .strip_suffix(b":")
-        .or_else(|| value.strip_suffix(b"="))
-        .unwrap_or(value);
+    // The value can be what is between two quoted ones (`", pwd: "`), with spaces and a quote around the separator.
+    let without =
+        |text: &[u8], ends: &[u8]| text.len() - usize::from(text.last().is_some_and(|byte| ends.contains(byte)));
+    let name = value.trim_ascii_end();
+    let name = name[..without(name, b":=")].trim_ascii_end();
+    let name = &name[..without(name, b"\"'")];
     keys.iter()
         .filter_map(|key| name.len().checked_sub(key.len()))
         .filter(|at| *at == 0 || !is_word(name[at - 1]) || camel_boundary(name, *at))
@@ -515,6 +517,17 @@ mod tests {
         assert_eq!(values(nested), ["user:", "new_password:", "abc"]);
         assert_eq!(values("user: token: X-Api-Key: abc"), ["token:", "X-Api-Key:", "abc"]);
         assert_eq!(values("httpAuth: x:user: bob"), ["x:user:", "bob"]);
+        for text in [
+            r#"auth="aKey=", pwd: "VAL""#,
+            r#"key="user:";pass = "VAL""#,
+            r#"a="aKey=" key="VAL""#,
+        ] {
+            assert!(
+                values(text).iter().any(|value| value.contains("VAL")),
+                "{:?}",
+                values(text)
+            );
+        }
         assert_eq!(values(r#"x="token=YWJj=""#), ["YWJj="]);
         let next = r#"x="token=YWJj=" password="abc""#;
         assert_eq!(values(next), ["YWJj=", " password=", "abc"]);
