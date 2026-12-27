@@ -12,6 +12,23 @@ pub struct Segment {
     pub count: u32,
 }
 
+impl Segment {
+    /// The first address both segments would open. A segment on every interface (`0.0.0.0`, `::`) meets any address of
+    /// the same family. Port 0 (the system picks) meets nothing.
+    pub fn first_common(&self, other: &Self) -> Option<SocketAddr> {
+        if self.first_port == 0 || other.first_port == 0 || self.ip.is_ipv4() != other.ip.is_ipv4() {
+            return None;
+        }
+        let ip = if self.ip.is_unspecified() { other.ip } else { self.ip };
+        if ip != other.ip && !other.ip.is_unspecified() {
+            return None;
+        }
+        let port = self.first_port.max(other.first_port);
+        let reaches = |segment: &Self| u32::from(port - segment.first_port) < segment.count;
+        (reaches(self) && reaches(other)).then(|| SocketAddr::new(ip, port))
+    }
+}
+
 /// Por que a frota não cabe a partir do endereço base.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AddressError {
@@ -151,6 +168,28 @@ mod tests {
         let addresses = instance_addresses(address("127.0.0.1:0"), 70_000).unwrap();
         assert_eq!(addresses.len(), 70_000);
         assert!(addresses.iter().all(|address| *address == self::address("127.0.0.1:0")));
+    }
+
+    #[test]
+    fn given_two_segments_when_they_meet_then_the_first_common_address_is_found() {
+        let segment = |base: &str, count| segments(address(base), count).unwrap()[0];
+        let common = |a: &Segment, b: &Segment| {
+            assert_eq!(a.first_common(b), b.first_common(a), "the order does not matter");
+            a.first_common(b).map(|address| address.to_string())
+        };
+        let fleet = segment("127.0.0.1:20000", 100);
+        assert_eq!(
+            common(&fleet, &segment("127.0.0.1:20099", 5)).as_deref(),
+            Some("127.0.0.1:20099")
+        );
+        assert_eq!(common(&fleet, &segment("127.0.0.1:20100", 5)), None);
+        assert_eq!(common(&fleet, &segment("127.0.0.2:20000", 5)), None);
+        assert_eq!(
+            common(&fleet, &segment("0.0.0.0:19999", 5)).as_deref(),
+            Some("127.0.0.1:20000")
+        );
+        assert_eq!(common(&fleet, &segment("[::]:20000", 5)), None);
+        assert_eq!(common(&fleet, &segment("127.0.0.1:0", 5)), None);
     }
 
     #[test]

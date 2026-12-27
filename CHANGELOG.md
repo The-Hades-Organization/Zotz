@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- A simulator with several channels whose ports would collide (overlapping ranges with `--instances`, or `0.0.0.0` and a specific address on the same port) stops with a usage error that names both channels, instead of starting with some of them missing.
+- A TCP and a UDP channel can listen on the same address and port.
+- `zotz sims run` sees the conflict between a fleet on every interface and one on a specific address.
+
 ## [0.5.1] - 2026-12-27
 
 Zotz can now be installed without compiling. The commands, the specification format and the hooks are the same as in 0.5.0.
