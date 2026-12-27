@@ -12,13 +12,16 @@
 //! A marca entra na gravação pela mesma fila dos blocos de tráfego, então a ordem do arquivo é a ordem em que o relay
 //! viu as coisas, sem alinhar relógios. O relay é o dono do socket: cria ao subir e remove ao encerrar.
 
+use std::fs::Permissions;
 use std::io;
+use std::os::fd::AsFd;
 use std::os::unix::fs::{FileTypeExt, PermissionsExt};
+use std::os::unix::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
-use tokio::net::{UnixListener, UnixStream};
+use tokio::net::{UnixListener, UnixSocket, UnixStream};
 use tokio::sync::mpsc;
 
 use super::Clock;
@@ -26,6 +29,10 @@ use super::recording::{Entry, MAX_ACTION, Mark, check_action};
 
 /// Prazo para o cliente do canal mandar a linha e receber a resposta.
 pub const CONTROL_TIMEOUT: Duration = Duration::from_secs(5);
+/// Connections that wait to be accepted.
+const BACKLOG: u32 = 128;
+/// Mode of the control socket: only its owner uses it.
+const MODE: u32 = 0o600;
 /// Comando mais longo aceito: `MARK ` mais a maior ação mais o fim de linha.
 const MAX_LINE: usize = "MARK ".len() + MAX_ACTION + 2;
 /// Conexões de controle atendidas ao mesmo tempo; as excedentes são fechadas.
@@ -96,7 +103,61 @@ impl std::error::Error for ControlError {
     }
 }
 
+/// A socket path as the system takes it. The address of a Unix socket holds about a hundred bytes, far less than a path
+/// can have.
+struct Address {
+    path: PathBuf,
+    /// The folder that `path` goes through, open for as long as `path` is used.
+    _folder: Option<std::fs::File>,
+}
+
+impl Address {
+    /// `path` itself when it fits. Otherwise, on Linux, the same file reached through its open folder, so that the socket
+    /// stays where the user expects it, and not in some other folder.
+    fn of(path: &Path) -> io::Result<Self> {
+        if SocketAddr::from_pathname(path).is_ok() {
+            return Ok(Self {
+                path: path.to_path_buf(),
+                _folder: None,
+            });
+        }
+        #[cfg(target_os = "linux")]
+        if let (Some(folder), Some(name)) = (path.parent(), path.file_name())
+            && !folder.as_os_str().is_empty()
+        {
+            use std::os::fd::AsRawFd;
+
+            let folder = std::fs::File::open(folder)?;
+            let link = PathBuf::from(format!("/proc/self/fd/{}", folder.as_raw_fd()));
+            let short = link.join(name);
+            // Without `/proc`, or with a file name that is itself too long, there is no short path.
+            if link.exists() && SocketAddr::from_pathname(&short).is_ok() {
+                return Ok(Self {
+                    path: short,
+                    _folder: Some(folder),
+                });
+            }
+        }
+        Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "the path is too long for a Unix socket; choose a shorter one with --control",
+        ))
+    }
+}
+
 pub(super) type Stream = UnixStream;
+
+/// Creates the control socket with its final mode. It does not listen yet.
+fn create_socket(path: &Path) -> io::Result<UnixSocket> {
+    let socket = UnixSocket::new_stream()?;
+    // On Linux the file takes the mode that the socket has when it is bound.
+    let mode = std::fs::File::from(socket.as_fd().try_clone_to_owned()?).set_permissions(Permissions::from_mode(MODE));
+    if cfg!(target_os = "linux") {
+        mode?;
+    }
+    socket.bind(path)?;
+    Ok(socket)
+}
 
 /// Socket do canal; remove o arquivo ao ser descartado.
 pub(super) struct ControlListener {
@@ -107,6 +168,7 @@ pub(super) struct ControlListener {
 impl ControlListener {
     /// Cria o socket em `path`. Um socket que sobrou de um relay morto é removido; um que ainda responde é erro.
     pub(super) fn bind(path: &Path) -> io::Result<Self> {
+        let address = Address::of(path)?;
         if let Ok(meta) = std::fs::symlink_metadata(path) {
             if !meta.file_type().is_socket() {
                 return Err(io::Error::new(
@@ -114,7 +176,7 @@ impl ControlListener {
                     format!("{} exists and is not a socket", path.display()),
                 ));
             }
-            if std::os::unix::net::UnixStream::connect(path).is_ok() {
+            if std::os::unix::net::UnixStream::connect(&address.path).is_ok() {
                 return Err(io::Error::new(
                     io::ErrorKind::AddrInUse,
                     format!("another relay is already listening on {}", path.display()),
@@ -122,10 +184,11 @@ impl ControlListener {
             }
             std::fs::remove_file(path)?;
         }
-        let listener = UnixListener::bind(path)?;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+        let socket = create_socket(&address.path)?;
+        // The other systems take the mode here.
+        std::fs::set_permissions(path, Permissions::from_mode(MODE))?;
         Ok(Self {
-            listener,
+            listener: socket.listen(BACKLOG)?,
             path: path.to_path_buf(),
         })
     }
@@ -181,9 +244,9 @@ pub async fn send_command(path: &Path, command: &Command) -> Result<(), ControlE
         check_action(action).map_err(|e| ControlError::InvalidAction(e.to_string()))?;
     }
     let talk = async {
-        let mut stream = UnixStream::connect(path)
-            .await
-            .map_err(|e| ControlError::Connect(path.to_path_buf(), e))?;
+        let unreachable = |e| ControlError::Connect(path.to_path_buf(), e);
+        let address = Address::of(path).map_err(unreachable)?;
+        let mut stream = UnixStream::connect(&address.path).await.map_err(unreachable)?;
         stream
             .write_all(command.to_line().as_bytes())
             .await
@@ -203,5 +266,21 @@ pub async fn send_command(path: &Path, command: &Command) -> Result<(), ControlE
         _ if reply == "OK" => Ok(()),
         Some(reason) => Err(ControlError::Refused(reason.to_string())),
         None => Err(ControlError::Refused(format!("unexpected answer `{reply}`"))),
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn given_a_new_socket_when_created_then_it_already_has_its_final_mode() {
+        let path = std::env::temp_dir().join(format!("zotz-mode-{}.sock", std::process::id()));
+        std::fs::remove_file(&path).ok();
+        let socket = create_socket(&path).expect("create the socket");
+        let mode = std::fs::metadata(&path).expect("the socket").permissions().mode();
+        drop(socket);
+        std::fs::remove_file(&path).expect("remove the socket");
+        assert_eq!(mode & 0o777, MODE);
     }
 }

@@ -18,14 +18,14 @@ use crate::profile::{Profile, TargetArgs};
 /// Nome do protocolo quando nem `--name` nem o manifesto dão um.
 const DEFAULT_PROTOCOL_NAME: &str = "unnamed";
 
-/// Como os tipos binários são divididos em campos (`--segmenter`).
+/// How binary types are split into fields (`--segmenter`). Clap prints the comments of the values in `--help`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum SegmenterArg {
-    /// Alinhamento e segmentação por congruência de bits, com as fronteiras em disputa no relatório (opt-in).
+    /// Alignment and segmentation by bit congruence; the report lists the boundaries on which they disagree.
     Consensus,
-    /// Só o alinhamento (a especificação de antes do consenso; padrão).
+    /// Alignment only.
     Alignment,
-    /// Só a segmentação por congruência de bits; os campos conhecidos continuam como estão.
+    /// Segmentation by bit congruence only; the fields already recognised stay as they are.
     Delta,
 }
 

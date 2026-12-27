@@ -14,12 +14,12 @@ use zotz_capture::{
 use super::error::CliError;
 use super::manifest::{Channel, ChannelDecryption, Manifest, Role, Transport as ManifestTransport};
 
-/// Papel do dispositivo na linha de comando.
+/// Role of the device on the command line. Clap prints the comments of the values in `--help`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum RoleArg {
-    /// O cliente conecta no dispositivo.
+    /// The client connects to the device.
     Server,
-    /// O dispositivo disca para o servidor.
+    /// The device dials out to the server.
     Client,
 }
 

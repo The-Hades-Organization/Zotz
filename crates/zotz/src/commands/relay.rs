@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use clap::{Args, ValueEnum};
 use zotz_capture::{DeviceRole, RecordingTransport, Relay, RelayConfig, Transport};
+use zotz_spec::files::Replacement;
 
 use crate::error::CliError;
 use crate::profile::{DEFAULT_UDP_IDLE_MS, MAX_UDP_IDLE_MS, RoleArg, profile_of_channel};
@@ -66,8 +67,36 @@ pub struct RelayArgs {
     pub control: Option<PathBuf>,
 }
 
+/// Keeps a second relay away from the recording for as long as a handle of the file is open.
+#[cfg(unix)]
+fn lock(recording: &std::fs::File) -> std::io::Result<()> {
+    use rustix::fs::{FlockOperation, flock};
+
+    // Several relays can share a device, such as `/dev/null`.
+    if !recording.metadata()?.is_file() {
+        return Ok(());
+    }
+    match flock(recording, FlockOperation::NonBlockingLockExclusive) {
+        Err(rustix::io::Errno::WOULDBLOCK) => Err(std::io::Error::new(
+            std::io::ErrorKind::ResourceBusy,
+            "another relay is already recording to this file",
+        )),
+        // Some file systems have no locks: the relay works there all the same.
+        _ => Ok(()),
+    }
+}
+
 pub async fn run(args: &RelayArgs) -> Result<(), CliError> {
-    let file = zotz_spec::files::create(&args.output).map_err(|err| CliError::context(args.output.display(), err))?;
+    let in_output = |err| CliError::context(args.output.display(), err);
+    // Emptied by the header of the recording, which `Relay::bind` writes after it opened the port and the control
+    // socket.
+    let file = Replacement::open(&args.output).map_err(in_output)?;
+    // Held to the end of the command, when the control socket is already gone.
+    #[cfg(unix)]
+    let _locked = {
+        lock(file.file()).map_err(in_output)?;
+        file.file().try_clone().map_err(in_output)?
+    };
     let (role, transport) = match &args.manifest {
         Some(path) => {
             let profile = profile_of_channel(path, args.channel.as_deref(), args.udp_idle_ms)?;

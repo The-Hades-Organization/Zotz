@@ -29,6 +29,13 @@ The relay opens a Unix socket for the marks, next to the recording (`<recording>
 `relay --control`. The socket is created with mode 0600, so only the user who runs the relay can mark, and it is removed
 when the relay exits. `zotz mark` finds it from `-o <recording>` or `--control <path>`. Unix only.
 
+The system limits the path of a Unix socket to about a hundred bytes. On Linux, since 1.0.1, the relay and `mark` also
+take longer paths, as long as `/proc` is mounted and the name of the socket file, without its folder, has up to about 80
+bytes. Elsewhere, or with a longer name, give a shorter path with `--control` to both commands.
+
+One relay at a time records to a file: a second one is refused and leaves the file as it is. Some network file systems
+have no locks, and there only the control socket keeps the second relay away.
+
 The protocol is one text line per command, answered by one line:
 
 | Request | Meaning | Answer |

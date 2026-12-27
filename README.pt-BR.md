@@ -10,7 +10,7 @@ O Zotz transforma tráfego capturado em um simulador do dispositivo. Você entre
 
 [Site](https://zotz-hades.vercel.app/pt-br/) · [Todos os comandos](docs/cli.md) · [Changelog](CHANGELOG.md) · [Segurança](SECURITY.md#política-de-segurança)
 
-> **Estado:** estável, versão 1.0.0. O arquivo de especificação, a linha de comando e os ganchos são [estáveis na 1.x](#compatibilidade-na-1x). A fidelidade varia com o protocolo: veja os [resultados medidos](#resultados-medidos) e os [limites](#limites) antes de depender de um simulador.
+> **Estado:** estável, versão 1.0.1. O arquivo de especificação, a linha de comando e os ganchos são [estáveis na 1.x](#compatibilidade-na-1x). A fidelidade varia com o protocolo: veja os [resultados medidos](#resultados-medidos) e os [limites](#limites) antes de depender de um simulador.
 
 O projeto se chamava Camazotz até a versão 0.5.0. *Zotz* quer dizer morcego em várias línguas maias, e Camazotz é o deus-morcego do Xibalbá. O morcego entende um espaço que não vê pelo eco que volta; o Zotz faz o mesmo com protocolos.
 
@@ -29,7 +29,7 @@ Em aarch64, troque `x86_64` por `aarch64`. O `~/.local/bin` precisa estar no `PA
 O Zotz ainda não está no crates.io, então `cargo install zotz` não o encontra. Também dá para compilar a partir do repositório, com Rust 1.88 ou mais novo:
 
 ```sh
-git clone --branch v1.0.0 https://github.com/The-Hades-Organization/Zotz zotz
+git clone --branch v1.0.1 https://github.com/The-Hades-Organization/Zotz zotz
 cd zotz
 cargo install --locked --path crates/zotz
 ```
@@ -39,7 +39,7 @@ O binário tem todos os comandos, com estes limites:
 | Para fazer isto | Também é preciso |
 |---|---|
 | Inferir, simular, medir, comparar, revisar, gerar o dissector, a descrição Kaitai, o código do parser e os relatórios | Nada |
-| `emit simulator` | O código-fonte dos crates do Zotz, dos quais o crate gerado depende: um clone (`--zotz-path DIR`) ou o repositório numa tag (`--zotz-git https://github.com/The-Hades-Organization/Zotz --zotz-rev v1.0.0`) |
+| `emit simulator` | O código-fonte dos crates do Zotz, dos quais o crate gerado depende: um clone (`--zotz-path DIR`) ou o repositório numa tag (`--zotz-git https://github.com/The-Hades-Organization/Zotz --zotz-rev v1.0.1`) |
 | Compilar o simulador gerado (`emit simulator --build`, `sims build`) | Rust 1.88 ou mais novo e um linker C. O executável que sai não precisa deles nem do código-fonte |
 | `capture`, de uma interface de rede | Compilar a partir do repositório com `--features live` e a libpcap. O `relay` funciona no binário |
 | A interface gráfica | Compilar a pasta [`gui/`](docs/sims-manager.md#the-desktop-interface), com Rust 1.100 ou mais novo e as bibliotecas de sistema listadas lá |
@@ -49,7 +49,7 @@ O binário tem todos os comandos, com estes limites:
 Os exemplos usam as capturas do repositório. Clone-o para segui-los, a não ser que já tenha feito isso para compilar o Zotz:
 
 ```sh
-git clone --depth 1 --branch v1.0.0 https://github.com/The-Hades-Organization/Zotz zotz
+git clone --depth 1 --branch v1.0.1 https://github.com/The-Hades-Organization/Zotz zotz
 cd zotz
 ```
 
@@ -186,7 +186,7 @@ Parcela das trocas que passa em cada nível, em parte do [corpus de testes](corp
 
 `-` quer dizer que o nível não se aplica ou não pôde ser medido. No `modbus` e no `statusbyte`, o N4 é zero porque o Zotz deixou algumas respostas gravadas sem o pedido delas e as contou como mensagens espontâneas. Das 31 pastas do corpus, 21 medem 100% em N1. A [tabela completa](docs/fidelity.md#measured-on-the-corpus) traz todas, com as contagens e os comandos, e a [issue 116](https://github.com/The-Hades-Organization/Zotz/issues/116) acompanha os números baixos.
 
-Os números vêm de `zotz infer` seguido de `zotz fidelity` sobre a mesma captura, na versão 1.0.0. Eles dizem o quanto o simulador reproduz o que foi gravado, não como responde a pedidos que nunca foram capturados. A maior parte do corpus é sintética, feita para este projeto.
+Os números vêm de `zotz infer` seguido de `zotz fidelity` sobre a mesma captura, na versão 1.0.1. Eles dizem o quanto o simulador reproduz o que foi gravado, não como responde a pedidos que nunca foram capturados. A maior parte do corpus é sintética, feita para este projeto.
 
 ## Quando usar
 
@@ -253,7 +253,7 @@ Só a última versão da 1.x recebe [correções de segurança](SECURITY.md#pol�
 - Tráfego cifrado só é detectado e avisado, a não ser que você tenha a chave: `--tls-keylog` lê TLS 1.2 e 1.3 com um key log (`SSLKEYLOGFILE`), e `--decrypt-plugin` roda [um programa seu](docs/v0.3.0/decrypt.md#cipher-plugins) que decifra.
 - A lógica interna do dispositivo (N5) e o que nunca apareceu numa captura não são inferidos.
 - O Zotz só aprende com tráfego gravado. Sondar o dispositivo para aprender mais e reenviar mensagens alteradas ainda não existem; estão planejados para [depois da 1.0](docs/roadmap.md#after-10). `diff`, `fidelity` e `accept` podem enviar requisições a um dispositivo: o do endereço que você indicar ou, com `--allow-active`, o primeiro que se conectar à porta que você abrir.
-- O CI só testa no Linux. A versão 1.0.0 se apoia em testes automáticos, no corpus e numa auditoria de segurança feita pelo próprio projeto; não houve um período de uso antes dela. O `zotz capture` foi compilado e lido, mas não experimentado.
+- O CI só testa no Linux. A versão 1.0 se apoia em testes automáticos, no corpus e numa auditoria de segurança feita pelo próprio projeto; não houve um período de uso antes dela. O `zotz capture` foi compilado e lido, mas não experimentado.
 
 ## Uso responsável
 

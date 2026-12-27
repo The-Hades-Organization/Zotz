@@ -162,3 +162,57 @@ fn given_the_live_feature_is_off_when_capturing_then_the_error_explains_how_to_e
     assert!(text(&out.stderr).contains("--features live"), "{}", text(&out.stderr));
     assert!(!output.exists(), "no file is created when the feature is off");
 }
+
+/// `relay -o` with a path longer than the address of a Unix socket can hold: `mark` finds the same socket, from the long
+/// path and from inside the folder.
+#[cfg(target_os = "linux")]
+#[test]
+fn given_a_long_recording_path_when_relaying_then_mark_reaches_it_from_the_same_path() {
+    use std::io::{BufRead, BufReader};
+    use std::process::Stdio;
+
+    /// Stops the relay also when an assertion fails.
+    struct Running(std::process::Child);
+    impl Drop for Running {
+        fn drop(&mut self) {
+            self.0.kill().ok();
+            self.0.wait().ok();
+        }
+    }
+
+    let dir = workdir(&"long-".repeat(30));
+    let recording = dir.join("session.rec");
+    let socket = dir.join("session.rec.sock");
+    let child = Command::new(env!("CARGO_BIN_EXE_zotz"))
+        .args(["relay", "--role", "server", "--listen", "127.0.0.1:0"])
+        .args(["--upstream", "127.0.0.1:9", "-o", as_str(&recording)])
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("start the relay");
+    let mut relay = Running(child);
+    // Read to the end of the test, so that the relay never writes to a closed pipe.
+    let mut lines = BufReader::new(relay.0.stderr.take().expect("the stderr is piped")).lines();
+    let started = lines
+        .by_ref()
+        .map_while(Result::ok)
+        .any(|line| line.starts_with("mark actions with"));
+    assert!(started, "the relay did not start");
+
+    let marked = zotz(&["mark", "login", "-o", as_str(&recording)]);
+    assert!(marked.status.success(), "{}", text(&marked.stderr));
+    let ended = Command::new(env!("CARGO_BIN_EXE_zotz"))
+        .args(["mark", "logout", "-o", "session.rec"])
+        .current_dir(&dir)
+        .output()
+        .expect("run the zotz binary");
+    assert!(ended.status.success(), "{}", text(&ended.stderr));
+
+    let stopped = Command::new("kill").args(["-INT", &relay.0.id().to_string()]).status();
+    assert!(stopped.expect("run kill").success());
+    assert!(relay.0.wait().expect("wait for the relay").success());
+    assert!(!socket.exists(), "the control socket must be removed on exit");
+
+    let bytes = std::fs::read(&recording).expect("read the recording");
+    let spans = zotz_capture::action_spans(zotz_capture::RecordingReader::new(bytes.as_slice()).expect("header"));
+    assert_eq!(zotz_capture::action_names(&spans.expect("spans")), ["login", "logout"]);
+}
