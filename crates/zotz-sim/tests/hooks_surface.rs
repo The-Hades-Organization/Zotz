@@ -1,11 +1,12 @@
-//! The hook API is a stable surface (docs/stability.md). This file uses all of it the way a hook author does: when it
+//! The hook API is a stable surface (docs/stability.md). This file uses it the way a hook author does: when it
 //! stops compiling, hooks written for an earlier version stop too.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use zotz_sim::{
-    Call, ConnectionUpgrade, DeviceStream, HookReply, Hooks, NoHooks, Rejection, ReplyEdit, SessionClosed,
-    SessionOpened, StreamCommand, StreamItem, StreamSource, UpgradeReply, UpgradedConnection, WriteDecision,
+    Call, ConnectionUpgrade, DeviceStream, Fleet, HookReply, Hooks, NoHooks, Rejection, ReplyEdit, SessionClosed,
+    SessionOpened, Simulator, StreamCommand, StreamItem, StreamSource, UpgradeReply, UpgradedConnection, WriteDecision,
 };
 
 struct Ticks(u8);
@@ -98,5 +99,15 @@ fn the_hook_api_of_earlier_versions_still_builds() {
     assert_eq!(ConnectionUpgrade::new("echo", Echo).name(), "echo");
     assert_eq!(Ticks(1).next_item().map(|item| item.bytes), Some(vec![b'T', 0]));
     assert_eq!(Echo.on_bytes(&mut vec![7]), UpgradeReply::send(vec![7]));
-    assert!(Rejection::silent("no").reply.is_none());
+    let refusal = Rejection::silent("no");
+    assert_eq!((refusal.reason.as_str(), refusal.reply), ("no", None));
+    let last = UpgradeReply::close(vec![1]);
+    assert!(last.close && last.bytes == [1]);
+    assert_eq!(HookReply::new("ok", vec![1]).stream, StreamCommand::Keep);
+    let started = HookReply::new("ok", vec![1]).with_stream(DeviceStream::new("ticks", Ticks(1)));
+    assert!(matches!(started.stream, StreamCommand::Start(stream) if stream.name() == "ticks"));
+
+    // How a program that embeds the simulator installs them.
+    let _: fn(Simulator, Arc<dyn Hooks>) -> Simulator = Simulator::with_hooks;
+    let _: fn(Fleet, Arc<dyn Hooks>) -> Fleet = Fleet::with_hooks;
 }

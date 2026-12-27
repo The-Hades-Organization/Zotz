@@ -30,14 +30,6 @@ zotz mark
 zotz mark --end
 zotz mark -o, --output
 zotz mark --control
-zotz capture
-zotz capture -i, --interface
-zotz capture --filter
-zotz capture -o, --output
-zotz capture --snaplen
-zotz capture --promiscuous
-zotz capture --count
-zotz capture --duration
 zotz simulate
 zotz simulate --spec
 zotz simulate --recording

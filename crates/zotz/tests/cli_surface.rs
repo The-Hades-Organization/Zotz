@@ -3,6 +3,9 @@
 
 use std::process::Command;
 
+/// `help` comes from clap; `capture` is not stable (it needs the `live` feature).
+const UNLISTED: [&str; 2] = ["help", "capture"];
+
 /// Adds `path` and the commands under it, each with its options, in the order of `--help`.
 fn visit(path: &[String], surface: &mut Vec<String>) {
     let output = Command::new(env!("CARGO_BIN_EXE_zotz"))
@@ -27,7 +30,7 @@ fn visit(path: &[String], surface: &mut Vec<String>) {
             section = line;
         }
         if section == "Commands:" && indent == 2 {
-            children.extend(text.split_whitespace().next().filter(|name| *name != "help"));
+            children.extend(text.split_whitespace().next().filter(|name| !UNLISTED.contains(name)));
         }
         // Descriptions are further in.
         if (indent == 2 || indent == 6) && text.starts_with('-') {
