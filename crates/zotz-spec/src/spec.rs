@@ -33,7 +33,9 @@ fn upgraded(mut file: serde_json::Value, found: u32, upgrades: &[Upgrade]) -> Re
     for upgrade in upgrades.iter().skip(found.saturating_sub(1) as usize) {
         upgrade(&mut file)?;
         version += 1;
-        file["schema_version"] = version.into();
+        if let Some(keys) = file.as_object_mut() {
+            keys.insert("schema_version".to_owned(), version.into());
+        }
     }
     Ok(file)
 }

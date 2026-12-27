@@ -165,3 +165,16 @@ fn mask_rejects_an_unrecognised_input() {
     assert_eq!(result.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&result.stderr).contains("not a capture"));
 }
+
+#[test]
+fn mask_names_the_problem_of_a_specification_it_cannot_read() {
+    let dir = workdir("newer-spec");
+    let input = dir.join("newer.json");
+    std::fs::write(&input, r#"{ "schema_version": 99 }"#).unwrap();
+
+    let result = zotz(&["mask", "-o", as_str(&dir.join("out")), as_str(&input)]);
+
+    assert_eq!(result.status.code(), Some(1));
+    let printed = String::from_utf8_lossy(&result.stderr);
+    assert!(printed.contains("unsupported schema version 99"), "{printed}");
+}

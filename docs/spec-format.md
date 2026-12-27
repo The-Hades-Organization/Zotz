@@ -128,7 +128,7 @@ A type whose `opcode` has a `mask` covers every flag combination of that opcode.
 | `class` | Extra keys | Meaning |
 |---|---|---|
 | `constant` | `value`: hex string | Same bytes in every message of the type |
-| `variants` | `values`: array of hex strings | Delimited token seen in a few forms in the type, the empty one among them (an optional parameter present in most messages and empty in others). Each value is a hex string, `""` for the empty token. Additive: a reader that does not know it can treat the field as `unknown` |
+| `variants` | `values`: array of hex strings | Delimited token seen in a few forms in the type, the empty one among them (an optional parameter present in most messages and empty in others). Each value is a hex string, `""` for the empty token. |
 | `size` | none | Length of the message or of a part of it |
 | `counter` | none | Grows with each message |
 | `enumeration` | `values`: array of integers | Small closed set of observed values |
@@ -148,7 +148,7 @@ A field with `width_from` runs from where the previous field ended for as many b
 
 ### Field rule
 
-`rule` is an object tagged by `kind`. It is absent for every other class (including `volatile`), and a reader that does not know it can ignore it.
+`rule` is an object tagged by `kind`. It is absent for every other class (including `volatile`).
 
 | `kind` | Keys | Meaning |
 |---|---|---|
