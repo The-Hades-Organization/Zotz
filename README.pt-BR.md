@@ -208,6 +208,7 @@ Rust 1.88 ou mais novo. Os comandos do CI estão no [CONTRIBUTING.md](CONTRIBUTI
 Em inglês:
 
 - [docs/cli.md](docs/cli.md): todos os comandos, com exemplos e códigos de saída.
+- [docs/stability.md](docs/stability.md): o que é estável e como muda.
 - [docs/roadmap.md](docs/roadmap.md): funcionalidades por versão.
 - [docs/fidelity.md](docs/fidelity.md): níveis de fidelidade e como são medidos.
 - [docs/architecture.md](docs/architecture.md): etapas e crates.

@@ -16,11 +16,12 @@ A Rust tool that infers the specification of an unknown protocol from traffic an
 
 ## Conventions
 
-- Code comments in Portuguese; documentation, CLI text and identifiers in English. `README.md` and `README.pt-BR.md` move together.
+- Everything in English: code comments, tests, documentation, CLI text and identifiers. Older comments are in Portuguese: translate the ones you touch. `README.md` and `README.pt-BR.md` move together.
 - `max_width = 120` (rustfmt). No `unsafe`.
 - Add a dependency only with the feature that needs it.
 - Each detector is its own unit with its own tests against the corpus.
 - Commit messages: `<type>: <description>` (`feat`, `fix`, `refactor`, `test`, `docs`, `chore`).
+- The specification format, the command line and the hooks are stable surfaces: follow [docs/stability.md](docs/stability.md) before changing one.
 - Every user-visible change gets a line under `Unreleased` in `CHANGELOG.md`.
 
 ## Checks
