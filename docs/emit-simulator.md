@@ -21,8 +21,8 @@ zotz emit simulator --spec spec.json --recording capture.pcap -o ./device-sim \
 | `--filter`, `--role`, `--tls-keylog`, `--decrypt-plugin`, ... | How to read the recording, as in `simulate` |
 | `--manifest FILE`, `--channel NAME` | The same, from a target manifest |
 
-`--zotz-path` and `--zotz-git` exclude each other, and one of the two is required: the Zotz crates are
-not published on crates.io, so without a source the command refuses to generate the crate.
+`--zotz-path` and `--zotz-git` exclude each other, and one of the two is required: without a source for
+the Zotz crates the command refuses to generate the crate.
 `--zotz-git` and `--zotz-rev` go inside the generated `Cargo.toml`, so they may not hold spaces, quotes or
 backslashes.
 

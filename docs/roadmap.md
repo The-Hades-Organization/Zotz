@@ -154,7 +154,7 @@ Still offline. The project is renamed from Camazotz to Zotz.
 | Simulator | `--instances` up to 4 294 967 295 devices, over several IP addresses; shared plans and cached request keys, so an instance costs less CPU and memory ([simulator-performance.md](simulator-performance.md)) |
 | Simulator | `--loose-match`, `--log-detail` and `--stats` for load tests |
 | Hooks | `answer_unknown`, delayed replies, device streams and connection upgrades ([hooks.md](hooks.md)) |
-| Output | `emit simulator` requires the source of the Zotz crates, which are not on crates.io |
+| Output | `emit simulator` requires a source for the Zotz crates (`--zotz-path` or `--zotz-git`) |
 
 ## v0.6.0: stable surfaces, delivered 2026-12-27
 

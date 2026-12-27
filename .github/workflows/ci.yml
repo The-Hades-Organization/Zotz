@@ -78,6 +78,39 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo check --workspace
 
+  # The crates go to crates.io with 1.0. This builds each one from its package, in the order of the dependencies, and
+  # publishes nothing.
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Package and build every crate
+        run: |
+          rm -rf target/package
+          # Cargo does not let a crate with `publish = false` satisfy the others while it packages them. The change stays
+          # in this checkout, `cargo package` uploads nothing, and the job has no token.
+          sed -i 's/^publish = false$/publish = true/' Cargo.toml
+          grep -q '^publish = true$' Cargo.toml
+          cargo package --workspace --locked --allow-dirty
+      - name: Every package has the licence and the readme, and fits
+        run: |
+          count=0
+          for package in target/package/*.crate; do
+            files="$(tar tzf "$package")"
+            grep -q '/LICENSE$' <<<"$files"
+            grep -q '/README.md$' <<<"$files"
+            # crates.io refuses more than 10 MiB.
+            size="$(stat -c %s "$package")"
+            echo "$(basename "$package"): $size bytes, $(wc -l <<<"$files") files"
+            test "$size" -lt 10485760
+            count=$((count + 1))
+          done
+          test "$count" -eq "$(ls -d crates/*/ | wc -l)"
+
   audit:
     runs-on: ubuntu-latest
     steps:
