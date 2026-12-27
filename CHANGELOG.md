@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
-- `corpus/scripts/measure.py` measures the fidelity of a `zotz` binary on the whole corpus and writes the table of [docs/fidelity.md](docs/fidelity.md). The results of each version are kept in `docs/fidelity/`, and CI fails when a level drops.
+- `corpus/scripts/measure.py` measures the fidelity of a `zotz` binary on the whole corpus and writes the table of [docs/fidelity.md](docs/fidelity.md). The results of each version are kept in `docs/fidelity/`, and CI fails when a figure is not the recorded one.
 
 ## [0.5.1] - 2026-12-27
 

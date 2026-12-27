@@ -30,7 +30,7 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
-      - name: Corpus fidelity did not drop
+      - name: Corpus fidelity is the recorded one
         run: python3 corpus/scripts/measure.py --zotz target/debug/zotz --check
 
   # A interface gráfica tem workspace próprio e exige Rust 1.100 (gpui-kit); fica fora dos jobs acima.

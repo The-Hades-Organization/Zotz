@@ -4,16 +4,17 @@
 For each capture the specification is inferred and the simulator is compared with the same capture, with the commands
 of docs/fidelity.md. Python standard library only.
 
-    measure.py --zotz target/release/zotz                 print the table
-    measure.py --zotz target/release/zotz --write DATE    write docs/fidelity/<version>.json and the table of
-                                                          docs/fidelity.md
-    measure.py --zotz target/release/zotz --check         compare with the newest file of docs/fidelity/; exit 3 when a
-                                                          level dropped
+    measure.py --zotz target/release/zotz                   print the table
+    measure.py --zotz target/release/zotz --write           write docs/fidelity/main.json and the table of
+                                                            docs/fidelity.md
+    measure.py --zotz target/release/zotz --release DATE    also write docs/fidelity/<version>.json
+    measure.py --zotz target/release/zotz --check           exit 3 when a figure is not the one in
+                                                            docs/fidelity/main.json, better or worse
 """
 
 import argparse
+import datetime
 import json
-import re
 import subprocess
 import sys
 import tempfile
@@ -22,6 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 CORPUS = ROOT / "corpus"
 RESULTS = ROOT / "docs" / "fidelity"
+MAIN = RESULTS / "main.json"
 PAGE = ROOT / "docs" / "fidelity.md"
 START, END = "<!-- measure.py: start -->", "<!-- measure.py: end -->"
 
@@ -117,34 +119,42 @@ def table(rows):
     return "\n".join(lines)
 
 
-def version_key(path):
-    """1.0.0-rc.1 comes before 1.0.0."""
-    numbers, _, suffix = path.stem.partition("-")
-    return [int(part) for part in numbers.split(".")], not suffix, suffix
+def text(value):
+    return percent(value) if isinstance(value, list) else str(value)
 
 
 def changes(before, after):
-    """Every level that went up or down between two lists of rows."""
+    """Every figure that differs between two lists of rows, in either direction."""
     known = {row["name"]: row for row in before}
     found = []
     for row in after:
         old = known.pop(row["name"], None)
         if old is None:
-            found.append(("new", f"{row['name']}: new in the corpus"))
+            found.append(f"{row['name']}: not in the recorded results")
             continue
-        for level in MEASURES:
-            was, now = old[level], row[level]
-            if was == now:
-                continue
-            line = f"{row['name']} {level}: {percent(was) if was else '-'} -> {percent(now) if now else '-'}"
-            if was is None:
-                found.append(("new", line))
-            elif now is None or now[0] * was[1] < was[0] * now[1]:
-                found.append(("drop", line))
-            else:
-                found.append(("up", line))
-    found.extend(("drop", f"{name}: no longer measured") for name in known)
+        found.extend(
+            f"{row['name']} {key}: {text(old.get(key))} -> {text(value)}"
+            for key, value in row.items()
+            if old.get(key) != value
+        )
+    found.extend(f"{name}: no longer measured" for name in known)
     return found
+
+
+def document(head, rows):
+    lines = ",\n".join(f"    {json.dumps(row)}" for row in rows)
+    return f'{{\n{head}  "rows": [\n{lines}\n  ]\n}}\n'
+
+
+def write(rows):
+    page = PAGE.read_text()
+    head, _, rest = page.partition(START)
+    _, found, tail = rest.partition(END)
+    if not found:
+        sys.exit(f"{PAGE}: no {START} ... {END}")
+    RESULTS.mkdir(exist_ok=True)
+    MAIN.write_text(document("", rows))
+    PAGE.write_text(f"{head}{START}\n{table(rows)}\n{END}{tail}")
 
 
 def main():
@@ -152,38 +162,35 @@ def main():
     parser.add_argument("--zotz", required=True, help="the binary to measure")
     parser.add_argument("--only", help="measure only the rows whose name has this text")
     action = parser.add_mutually_exclusive_group()
-    action.add_argument("--write", metavar="DATE", help="date of the measure, YYYY-MM-DD")
+    action.add_argument("--write", action="store_true")
+    action.add_argument("--release", metavar="DATE", type=datetime.date.fromisoformat, help="YYYY-MM-DD")
     action.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    if args.write and (args.only or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", args.write)):
-        parser.error("--write takes a date (YYYY-MM-DD) and the whole corpus")
+    if args.only and (args.write or args.release):
+        parser.error("--write and --release take the whole corpus")
 
     zotz = Path(args.zotz).resolve()
-    version = run([zotz, "--version"], {0}).split()[-1]
     rows = measure(zotz, args.only)
+    if not rows:
+        parser.error(f"no row has `{args.only}` in its name")
     print(table(rows))
 
-    if args.write:
-        RESULTS.mkdir(exist_ok=True)
-        lines = ",\n".join(f"    {json.dumps(row)}" for row in rows)
-        document = f'{{\n  "version": "{version}",\n  "date": "{args.write}",\n  "rows": [\n{lines}\n  ]\n}}\n'
-        (RESULTS / f"{version}.json").write_text(document)
-        page = PAGE.read_text()
-        head, _, rest = page.partition(START)
-        _, _, tail = rest.partition(END)
-        if not tail:
-            sys.exit(f"{PAGE}: no {START} ... {END}")
-        PAGE.write_text(f"{head}{START}\nVersion {version}, {args.write}.\n\n{table(rows)}\n{END}{tail}")
+    if args.write or args.release:
+        write(rows)
+    if args.release:
+        version = run([zotz, "--version"], {0}).split()[-1]
+        head = f'  "version": "{version}",\n  "date": "{args.release}",\n'
+        (RESULTS / f"{version}.json").write_text(document(head, rows))
     if args.check:
-        baseline = max(RESULTS.glob("*.json"), key=version_key)
-        before = json.loads(baseline.read_text())["rows"]
+        before = json.loads(MAIN.read_text())["rows"]
         if args.only:
             before = [row for row in before if args.only in row["name"]]
         found = changes(before, rows)
-        print(f"\nAgainst {baseline.stem}: {len(found)} change(s)")
-        for kind, line in found:
-            print(f"- {kind}: {line}")
-        if any(kind == "drop" for kind, _ in found):
+        if found:
+            print("\nDifferent from docs/fidelity/main.json:")
+            for line in found:
+                print(f"- {line}")
+            print("If the change is intended, run this script with --write and explain it in the pull request.")
             sys.exit(3)
 
 
