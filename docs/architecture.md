@@ -33,7 +33,7 @@ capture ─► messages ─► message types ─► fields ─► field meaning 
 
 The simulator cuts the byte stream into requests per message type. A type framed by a size field uses it; a type whose messages all open and close with the same control bytes and have a text body (for example `0x01` ... `0x04`) is framed by those markers, because a decimal size moves with the header width and a fixed length truncates a request larger than the recorded ones. Short binary messages are never framed by markers. A new start marker before the end marker shows the end was lost: the truncated message is closed there. Bytes that open no known request are skipped up to the next start marker, so one bad frame does not swallow the ones after it. A request may arrive in any number of reads.
 
-In the client role (`--connect`) the simulator dials again whenever the connection ends (closed by the peer, I/O error, end of session), after the `reconnect_delay` of the timing model or, without one, after 1 s, 2 s, 4 s ... up to 30 s, until it is stopped. Each redial is logged as `reconnect`. `--no-reconnect` makes it serve one connection and exit.
+In the client role (`--connect`) the simulator dials again whenever the connection ends (closed by the peer, I/O error, end of session), after the `reconnect_delay` of the timing model or, without one, after 1 s, 2 s, 4 s ... up to 30 s, until it is stopped. Each redial is logged as `reconnect`. `--no-reconnect` makes it serve one connection and exit. Over UDP there is no connection to dial again: a server that refuses datagrams is waited for until the session goes idle, or, with `--no-reconnect`, ends the client at once.
 
 ## Diff listen mode
 
