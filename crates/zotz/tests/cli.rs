@@ -462,6 +462,8 @@ fn a_relay_without_free_descriptors_goes_on_when_there_are_some() {
         std::thread::sleep(Duration::from_millis(100));
     }
     let marked = zotz(&["mark", "--control", as_str(&control), "after"]);
+    // The relay is killed, so it does not remove its socket.
+    std::fs::remove_file(&control).ok();
     assert!(marked.status.success(), "{}", String::from_utf8_lossy(&marked.stderr));
     assert!(relay.child.try_wait().expect("look at the relay").is_none());
 }

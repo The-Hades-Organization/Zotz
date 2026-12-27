@@ -6,7 +6,7 @@
 //! `udp_idle_timeout`; o próximo datagrama do mesmo endereço abre outra sessão, com número novo.
 
 use std::collections::{HashMap, HashSet};
-use std::io;
+use std::io::{self, Write};
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
@@ -130,17 +130,43 @@ impl PeerContext {
     }
 }
 
-/// Sends a datagram to the other side. A refusal is about an earlier datagram, and it keeps this one from being sent,
-/// so it is sent again. Refused twice, it is lost, as in the network.
-async fn send_upstream(out: &UdpSocket, datagram: &[u8]) -> Result<(), SessionError> {
-    for _ in 0..2 {
-        match out.send(datagram).await {
-            Ok(_) => return Ok(()),
-            Err(e) if e.kind() == io::ErrorKind::ConnectionRefused => {}
-            Err(e) => return Err(SessionError::Io(e)),
+/// The outgoing socket of a peer. The other side can be away for a moment: its refusals do not end the session, and the
+/// first one since it last answered is reported.
+struct Upstream {
+    socket: UdpSocket,
+    peer: SocketAddr,
+    refused: bool,
+}
+
+impl Upstream {
+    /// A refusal is about an earlier datagram, and it keeps this one from being sent, so it is sent again. Refused
+    /// twice, it is lost, as in the network.
+    async fn send(&mut self, datagram: &[u8]) -> Result<(), SessionError> {
+        for _ in 0..2 {
+            match self.socket.send(datagram).await {
+                Ok(_) => return Ok(()),
+                Err(e) => self.tolerate(e)?,
+            }
         }
+        Ok(())
     }
-    Ok(())
+
+    fn tolerate(&mut self, err: io::Error) -> Result<(), SessionError> {
+        if err.kind() != io::ErrorKind::ConnectionRefused {
+            return Err(SessionError::Io(err));
+        }
+        if !self.refused {
+            // The session also goes on when nobody reads the standard error any more.
+            writeln!(
+                io::stderr(),
+                "relay: upstream refused a datagram from {}: {err}",
+                self.peer
+            )
+            .ok();
+        }
+        self.refused = true;
+        Ok(())
+    }
 }
 
 /// Atende um par até ele ficar calado por `idle`. O fim por inatividade é normal, não falha.
@@ -159,7 +185,12 @@ async fn run_peer(ctx: PeerContext, first: Vec<u8>, mut inbox: mpsc::Receiver<Ve
     out.connect(ctx.upstream).await.map_err(SessionError::Connect)?;
 
     ctx.record(from_peer, &first).await?;
-    send_upstream(&out, &first).await?;
+    let mut out = Upstream {
+        socket: out,
+        peer: ctx.peer,
+        refused: false,
+    };
+    out.send(&first).await?;
     let mut deadline = Instant::now() + ctx.idle;
     let mut buf = vec![0u8; MAX_PAYLOAD + 1];
     let mut open = true;
@@ -172,7 +203,7 @@ async fn run_peer(ctx: PeerContext, first: Vec<u8>, mut inbox: mpsc::Receiver<Ve
                 let mut late = false;
                 while let Ok(datagram) = inbox.try_recv() {
                     ctx.record(from_peer, &datagram).await?;
-                    send_upstream(&out, &datagram).await?;
+                    out.send(&datagram).await?;
                     late = true;
                 }
                 if !late {
@@ -183,16 +214,18 @@ async fn run_peer(ctx: PeerContext, first: Vec<u8>, mut inbox: mpsc::Receiver<Ve
             datagram = inbox.recv(), if open => {
                 let Some(datagram) = datagram else { return Ok(()) };
                 ctx.record(from_peer, &datagram).await?;
-                send_upstream(&out, &datagram).await?;
+                out.send(&datagram).await?;
                 deadline = Instant::now() + ctx.idle;
             }
-            received = out.recv(&mut buf) => {
+            received = out.socket.recv(&mut buf) => {
                 let len = match received {
                     Ok(len) => len,
-                    // Nobody listens on the other side now: an earlier datagram was lost, and the session waits.
-                    Err(e) if e.kind() == io::ErrorKind::ConnectionRefused => continue,
-                    Err(e) => return Err(SessionError::Io(e)),
+                    Err(e) => {
+                        out.tolerate(e)?;
+                        continue;
+                    }
                 };
+                out.refused = false;
                 if len > MAX_PAYLOAD {
                     return Err(SessionError::DatagramTooLarge);
                 }

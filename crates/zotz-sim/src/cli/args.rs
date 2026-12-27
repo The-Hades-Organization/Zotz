@@ -126,6 +126,7 @@ pub struct SimulateOptions {
     pub stats: Option<u64>,
     /// Client role (`--connect`): do not dial again when the connection ends. By default the simulator redials after
     /// the recorded reconnect delay or, without a timing model, with a 1 s to 30 s exponential backoff, until Ctrl-C.
+    /// Over UDP: end at the first refusal, instead of waiting for the server until the session goes idle.
     #[arg(long)]
     pub no_reconnect: bool,
     #[command(flatten)]

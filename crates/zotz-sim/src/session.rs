@@ -79,8 +79,9 @@ pub struct Options {
     pub timing: TimingMode,
     /// Semente do sorteio de tempo; sem ela, uma nova a cada execução (vai para o log).
     pub seed: Option<u64>,
-    /// Papel cliente em TCP: disca de novo quando a conexão cai (no ritmo medido, ou com recuo exponencial). Desligado,
-    /// a conexão que cai encerra o cliente, a menos que haja modelo de reconexão.
+    /// Client role. TCP: dial again when the connection ends (at the measured pace, or with exponential backoff). Off,
+    /// a connection that ends also ends the client, unless there is a reconnection model. UDP: wait for a server that
+    /// refuses datagrams until the session goes idle. Off, the first refusal ends the client.
     pub reconnect: bool,
     /// Servidor UDP: janela em que um pedido idêntico ao anterior é retransmissão; sem ela, vale
     /// `max(2 × tempo de resposta gravado, 1 s)`.
