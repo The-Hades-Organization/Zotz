@@ -160,7 +160,7 @@ pub fn run(args: &InferArgs) -> Result<(), CliError> {
     zotz_infer::mark_sensitive(&mut spec);
     spec.actions = dataset.actions_by_type(&types);
     let json = spec.to_json().map_err(|err| CliError::failure(err.to_string()))?;
-    std::fs::write(&args.output, json).map_err(|err| CliError::context(args.output.display(), err))?;
+    zotz_spec::files::write(&args.output, json).map_err(|err| CliError::context(args.output.display(), err))?;
 
     print!("{}", summary(&spec, &dataset, &types, &args.output, &override_warnings));
     let disputed = spec

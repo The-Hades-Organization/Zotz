@@ -19,7 +19,7 @@ const MAX_NAME_BYTES: usize = 128;
 /// Entries that carry the value in an object named by a key that has other uses (`"key": {"id": "a", "size": 2}`).
 const VALUE_NAMES: &[&str] = &["value", "values", "val", "data", "text", "content", "name", "id"];
 /// Entries with the name and with the value in a pair.
-const PAIR_NAMES: &[&str] = &[
+pub(crate) const PAIR_NAMES: &[&str] = &[
     "name",
     "key",
     "id",
@@ -29,7 +29,7 @@ const PAIR_NAMES: &[&str] = &[
     "attribute",
     "property",
 ];
-const PAIR_VALUES: &[&str] = &["value", "values", "val", "data", "text", "content"];
+pub(crate) const PAIR_VALUES: &[&str] = &["value", "values", "val", "data", "text", "content"];
 
 /// What is masked in a list or an object.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -120,7 +120,7 @@ impl Frame {
     }
 }
 
-fn is_one_of(name: &[u8], names: &[&str]) -> bool {
+pub(crate) fn is_one_of(name: &[u8], names: &[&str]) -> bool {
     names.iter().any(|known| name.eq_ignore_ascii_case(known.as_bytes()))
 }
 
@@ -138,6 +138,14 @@ fn mode_of(name: &[u8]) -> Option<Mode> {
     } else {
         // `key1` and `user_2` number other things too.
         (!name.last().is_some_and(u8::is_ascii_digit)).then_some(Mode::Values(kind))
+    }
+}
+
+/// The class of the value in a pair with `name`; `None` when the name is not a known key.
+pub(crate) fn pair_kind(name: &[u8]) -> Option<SensitiveKind> {
+    match mode_of(name)? {
+        Mode::Named => None,
+        Mode::Values(kind) | Mode::All(kind) => Some(kind),
     }
 }
 

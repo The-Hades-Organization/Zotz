@@ -8,7 +8,7 @@ use zotz_capture::{
     Capture, ExportSummary, MaskReport, MaskRules, Masker, export_sanitized, is_recording_file, mask_spec, random_seed,
     register_field_literals, sanitize_capture, sanitize_recording, write_pcap,
 };
-use zotz_spec::Spec;
+use zotz_spec::{Spec, files};
 
 use crate::commands::simulate::load_spec;
 use crate::error::CliError;
@@ -120,7 +120,7 @@ pub fn mask(args: &MaskArgs) -> Result<(), CliError> {
         format!("Wrote {} record(s).", summary.records)
     } else if let Ok(capture) = Capture::open(input) {
         let sanitized = sanitize_capture(&capture, &mut masker).map_err(sanitize_failure(input))?;
-        let file = std::fs::File::create(&args.output).map_err(|err| CliError::context(args.output.display(), err))?;
+        let file = files::create(&args.output).map_err(|err| CliError::context(args.output.display(), err))?;
         write_pcap(
             &mut std::io::BufWriter::new(file),
             sanitized.link_type,
@@ -163,7 +163,7 @@ pub fn export(args: &ExportArgs) -> Result<(), CliError> {
 
 fn write_spec(spec: &Spec, output: &Path) -> Result<(), CliError> {
     let text = spec.to_json().map_err(|err| CliError::context(output.display(), err))?;
-    std::fs::write(output, text).map_err(|err| CliError::context(output.display(), err))
+    files::write(output, text).map_err(|err| CliError::context(output.display(), err))
 }
 
 /// Erro de saneamento com o caminho da entrada à frente; a mensagem de origem não carrega valores da captura.

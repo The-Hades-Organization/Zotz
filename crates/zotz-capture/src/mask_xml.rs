@@ -1,11 +1,14 @@
-//! Values of XML elements named by a known key (`<Password>`, `<wsse:Password Type="...">`, `<AuthToken>`), found in any
-//! bytes without parsing the document.
+//! Values of XML elements named by a known key (`<Password>`, `<wsse:Password Type="...">`, `<AuthToken>`) and of name
+//! and value pairs, in attributes (`<param name="password" value="a"/>`) and in elements
+//! (`<name>password</name><value>a</value>`), found in any bytes without parsing the document.
 
 use std::collections::HashSet;
 
 use zotz_spec::SensitiveKind;
 
-use crate::mask_detect::{Span, camel_boundary, key_kind};
+use crate::mask_detect::{Span, camel_boundary, is_secret_key, key_kind};
+use crate::mask_nested::{PAIR_NAMES, PAIR_VALUES, backslashes, is_one_of, is_space, pair_kind, quote_at, string_end};
+use crate::mask_text::{is_pin, is_pin_name};
 
 /// Longest element name that is read.
 const MAX_NAME_BYTES: usize = 128;
@@ -69,6 +72,8 @@ fn name_at(data: &[u8], start: usize) -> &[u8] {
 pub(crate) fn find_xml_values(data: &[u8], spans: &mut Vec<Span>) {
     let last_comment_end = rfind(data, COMMENT.1);
     let mut index = 0;
+    // What the element before this one says about its value, and where this one has to start.
+    let mut named: Option<(Named, usize)> = None;
     while let Some(open) = find(data, index, b"<") {
         index = open + 1;
         let mut local = name_at(data, index);
@@ -77,12 +82,124 @@ pub(crate) fn find_xml_values(data: &[u8], spans: &mut Vec<Span>) {
             local = name_at(data, index + 1);
             index += 1 + local.len();
         }
-        if let Some(kind) = element_kind(local)
-            && let Some(content) = content_start(data, index)
-        {
+        let before = named.take().filter(|(_, at)| *at == open).map(|(named, _)| named);
+        let attributes = pair_in_attributes(data, index, spans);
+        let Some(content) = content_start(data, index) else {
+            continue;
+        };
+        if let Some(kind) = element_kind(local) {
             index = text_of(data, content, last_comment_end, kind, spans);
+            let child = skip_spaces_and_breaks(data, content);
+            if index == child && is_secret_key(local) {
+                named = Some((Named::Secret(kind), child));
+            }
+        } else if let Some(by) = before.filter(|_| is_one_of(local, PAIR_VALUES)).or(attributes) {
+            let mut found = Vec::new();
+            index = text_of(data, content, last_comment_end, by.kind(), &mut found);
+            spans.extend(found.into_iter().filter(|span| by.accepts(&data[span.start..span.end])));
+        } else if is_one_of(local, PAIR_NAMES) {
+            let end = content + data[content..].iter().position(|byte| *byte == b'<').unwrap_or(0);
+            let closed = data[end..].starts_with(b"</").then(|| find(data, end, b">")).flatten();
+            if let (Some(by), Some(closed)) = (Named::by(data[content..end].trim_ascii()), closed) {
+                named = Some((by, skip_spaces_and_breaks(data, closed + 1)));
+                index = closed + 1;
+            }
         }
     }
+}
+
+/// What a name says about the value of its pair.
+#[derive(Clone, Copy)]
+enum Named {
+    Secret(SensitiveKind),
+    Pin,
+}
+
+impl Named {
+    fn by(name: &[u8]) -> Option<Self> {
+        if name.len() > MAX_NAME_BYTES {
+            return None;
+        }
+        pair_kind(name)
+            .map(Self::Secret)
+            .or_else(|| is_pin_name(name).then_some(Self::Pin))
+    }
+
+    fn kind(self) -> SensitiveKind {
+        match self {
+            Self::Secret(kind) => kind,
+            Self::Pin => SensitiveKind::Credential,
+        }
+    }
+
+    fn accepts(self, value: &[u8]) -> bool {
+        match self {
+            Self::Secret(_) => true,
+            Self::Pin => is_pin(value),
+        }
+    }
+}
+
+fn skip_spaces_and_breaks(data: &[u8], mut at: usize) -> usize {
+    while data.get(at).copied().is_some_and(is_space) {
+        at += 1;
+    }
+    at
+}
+
+/// Adds the value of a tag with a name and a value (`<param name="password" value="a"/>`), given the end of the name of
+/// the tag. Without a value in the attributes, returns what a `name` that is a secret says about the text of the element.
+fn pair_in_attributes(data: &[u8], name_end: usize, spans: &mut Vec<Span>) -> Option<Named> {
+    let mut at = name_end;
+    // A `<` is not valid in an attribute: a tag with one was cut before it.
+    let tag_end = find(data, name_end, b"<").unwrap_or(data.len());
+    let mut by = None;
+    let mut of_text = None;
+    let mut values = Vec::new();
+    while data.get(at).copied().is_some_and(is_space) {
+        at = skip_spaces_and_breaks(data, at);
+        let mut name = name_at(data, at);
+        at += name.len();
+        if data.get(at) == Some(&b':') {
+            name = name_at(data, at + 1);
+            at += 1 + name.len();
+        }
+        at = skip_spaces_and_breaks(data, at);
+        if name.is_empty() || data.get(at) != Some(&b'=') {
+            break;
+        }
+        at = skip_spaces_and_breaks(data, at + 1);
+        let level = backslashes(data, at);
+        let Some(quote) = quote_at(data, at, level) else { break };
+        let start = at + level + 1;
+        let end = string_end(&data[..tag_end], start, quote, level).unwrap_or(tag_end);
+        let value = &data[start..end];
+        if is_one_of(name, PAIR_NAMES) {
+            by = by.or_else(|| Named::by(value));
+            if name.eq_ignore_ascii_case(b"name") && is_secret_key(value) {
+                of_text = by;
+            }
+        } else if is_one_of(name, PAIR_VALUES) && start < end {
+            values.push((start, end));
+        }
+        at = end + level + 1;
+        if at >= tag_end {
+            break;
+        }
+    }
+    if values.is_empty() {
+        return of_text;
+    }
+    let by = by?;
+    let found = values
+        .into_iter()
+        .filter(|(start, end)| by.accepts(&data[*start..*end]));
+    spans.extend(found.map(|(start, end)| Span {
+        start,
+        end,
+        kind: by.kind(),
+    }));
+    None
 }
 
 /// The class of the key that the name is or ends with, as in `Password`, `new_password`, `user.password`, `AuthToken`
@@ -243,6 +360,37 @@ mod tests {
     }
 
     #[test]
+    fn a_name_beside_the_value_counts() {
+        for (text, expected) in [
+            (r#"<param name="password" value="S1"/>"#, &["S1"][..]),
+            (
+                r#"<tt:SimpleItem tt:Value='S1' Type="a" Name='userPassword' />"#,
+                &["S1"],
+            ),
+            (r#"<param name=\"token\" value=\"S1\"/>"#, &["S1"]),
+            ("<item>\n <name>jwt</name>\n <type>a</type><value>x</value></item>", &[]),
+            ("<item>\n <name> token </name>\n <Value>S1</Value></item>", &["S1"]),
+            (r#"<param name="password">S1</param>"#, &["S1"]),
+            ("<Token><Value>S1</Value><Expires>9</Expires></Token>", &["S1"]),
+            (
+                r#"<param name="pin" value="4821"/><param name="pin" value="13"/>"#,
+                &["4821"],
+            ),
+            (
+                "<name>pin</name><value>4821</value><name>pin</name><value>13</value>",
+                &["4821"],
+            ),
+            (r#"<param name="password" value="S1<"#, &["S1"]),
+            (r#"<param name="password" value="<a b="c""#, &[]),
+            (r#"<param name="mode" value="fast"/><value>1</value>"#, &[]),
+            (r#"<a name="login">Sign in</a><div id="password">Help</div>"#, &[]),
+            ("<name>password</name>text<value>1</value>", &[]),
+        ] {
+            assert_eq!(found(text), expected, "{text}");
+        }
+    }
+
+    #[test]
     fn crafted_text_does_not_make_the_scan_slow() {
         let started = std::time::Instant::now();
         for piece in [
@@ -254,6 +402,10 @@ mod tests {
             "<key>a ",
             "xmlns:",
             "<key:key",
+            "<name>key</name>",
+            "<name>a</",
+            "<a name=\"key\" ",
+            "a='b' ",
         ] {
             let data = format!("<{}", piece.repeat(200_000));
             Prefixes::declared_in(data.as_bytes());

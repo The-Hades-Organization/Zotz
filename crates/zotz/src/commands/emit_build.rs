@@ -5,6 +5,8 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use zotz_spec::files;
+
 use crate::error::CliError;
 
 /// O que compilar e como.
@@ -75,9 +77,9 @@ pub fn build(plan: &BuildPlan<'_>) -> Result<PathBuf, CliError> {
     let profile = if plan.release { "release" } else { "debug" };
     let built = target.join(profile).join(plan.name);
     let bin_dir = plan.crate_dir.join("bin");
-    std::fs::create_dir_all(&bin_dir).map_err(|err| CliError::context(bin_dir.display(), err))?;
+    files::create_dir_all(&bin_dir).map_err(|err| CliError::context(bin_dir.display(), err))?;
     let installed = bin_dir.join(plan.name);
-    std::fs::copy(&built, &installed)
+    files::copy_program(&built, &installed)
         .map_err(|err| CliError::context(format!("{} -> {}", built.display(), installed.display()), err))?;
     Ok(installed)
 }

@@ -15,16 +15,22 @@ sensitive), `--seed <N>` (reproducible mapping; random by default), `--json` (th
 
 ## What is masked
 
-- Credentials: the value after keys such as `user`, `pass`, `password`, `token`, `key`, `secret` in text and JSON, the
+- Credentials: the value after keys such as `user`, `pass`, `password`, `token`, `jwt`, `key`, `secret` in text and JSON, the
   text of XML elements named by them (`<Password>`, `<ns:Token>`), and authentication headers. The key can be the last
   word of a longer name (`new_password`, `authToken`, `<APIToken>`).
   - In JSON: also in lists and objects (`"password": ["a", "b"]`, `"token": {"value": "a"}`), in pairs
     (`{"name": "password", "value": "a"}`) and in JSON written inside a string (`{\"password\": ...}`). Under `user`,
     `login`, `key`, `auth` and `community`, which also name other things, an object has only its lists and the entries
-    called `value`, `data`, `text`, `content`, `name` or `id` masked.
-  - In text: after `:`, `=`, `=>` or `:=`, and after `PASS` and `LOGIN`. When the key opens its line, the value
+    called `value`, `data`, `text`, `content`, `name` or `id` masked, and the same goes for `jwt`. A key written with
+    codes (`"pass\u0077ord"`) is the same key.
+  - In XML: also in pairs, in attributes (`<param name="password" value="a"/>`) and in elements
+    (`<name>password</name><value>a</value>`), and in the `value` right inside the named element
+    (`<Token><Value>a</Value></Token>`).
+  - In text: after `:`, `=`, `=>` or `:=`, also as `password.value=a`, and after `PASS` and `LOGIN`. When the key opens its line, the value
     goes to the end of the line or to the next `name=` or `name: `, spaces and commas included.
   - Percent-encoded once or twice (`password%3Da`, `%22password%22%3A%5B%22a%22%5D`), in these forms except the commands.
+  - After `pin`, only a value that looks like a code: four characters or more, with a digit. The number or the name of a
+    pin of a chip (`"pin": 13`, `GPIO13`) stays.
   - The user and the password of a URL (`rtsp://user:password@host`).
 - Serials: the value after keys such as `serial`, `serialNumber`, `deviceid`, `imei`, in the same forms, and constant
   alphanumeric identifiers in identification responses.
@@ -36,15 +42,14 @@ sensitive), `--seed <N>` (reproducible mapping; random by default), `--json` (th
 Detection goes by the name of the key, so it does not find everything. These need a rule in the mask file:
 
 - the second of two quoted values (`password: "a" "b"`);
-- a secret under another name (`<Proof>`, `pin`, `jwt`, `sid` outside a cookie header) or in a binary field;
-- a secret whose key has another separator (`password|a`, `password.value=a`) or is written with codes (`"pass\u0077ord"`);
+- a secret under another name (`<Proof>`, `sid` outside a cookie header) or in a binary field;
+- a secret after another separator (`password|a`), which is also how lists of names and headers of tables are written;
 - a value on the line after its key, unless it is in JSON or the line starts with a space (`password=` and then `a`);
 - a name and value pair with other names (`{"k": "password", "v": "a"}`);
 - the rest of a value with spaces that is not quoted, when its key does not open the line (`login ok password=a b`);
-- a secret in an element inside or after the named one (`<Token><Value>abc</Value></Token>`), unless that element also has
-  the name of a key, or in the text that follows an element inside it;
-- a secret beside its name in an attribute (`<param name="password">`), or in XML escaped inside another document
-  (`&lt;Password&gt;`).
+- a secret in an element with another name inside the named one (`<Token><v>abc</v></Token>`), or in the text that follows
+  an element inside it;
+- a secret in XML escaped inside another document (`&lt;Password&gt;`).
 
 A value split between two UDP datagrams is not found, not even by a rule that looks for its key, because each datagram is
 read on its own. TCP is put back together first, one stream for each direction of each connection. When more than

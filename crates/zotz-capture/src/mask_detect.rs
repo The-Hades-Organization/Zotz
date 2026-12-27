@@ -4,7 +4,7 @@
 
 use zotz_spec::SensitiveKind;
 
-use crate::mask_encoded::{MAX_DEPTH, decode_runs};
+use crate::mask_encoded::{MAX_DEPTH, decode_names, decode_runs};
 use crate::mask_nested::find_json_containers;
 use crate::mask_text::find_text_forms;
 use crate::mask_xml::{Prefixes, find_xml_values};
@@ -36,6 +36,7 @@ pub(crate) const CREDENTIAL_KEYS: &[&str] = &[
     "key",
     "auth",
     "community",
+    "jwt",
 ];
 
 /// Chaves cujo valor identifica o dispositivo.
@@ -98,7 +99,7 @@ fn find_named(data: &[u8], depth: usize, mark: usize, spans: &mut Vec<Span>) {
     find_json_containers(data, spans);
     find_text_forms(data, &prefixes, spans);
     if depth < MAX_DEPTH {
-        for run in decode_runs(data) {
+        for run in decode_runs(data).into_iter().chain(decode_names(data)) {
             let mut inside = Vec::new();
             find_named(&run.text, depth + 1, run.mark(mark), &mut inside);
             spans.extend(inside.into_iter().filter(|span| span.start < span.end).map(|span| {
@@ -734,6 +735,19 @@ mod tests {
             r#"{"tokens":[{"id":"%"}]}"#,
             "a1 LOGIN \"bob\" \"my %\"\r\n",
             "  Authorization: Bearer %\r\n",
+            "jwt=%",
+            r#"{"jwt": "%"}"#,
+            "PIN=%",
+            r#"{"d":"{\"user_pin\":\"%\"}"}"#,
+            "userPin: %",
+            "password.value=%",
+            r#"{"token.value": "%"}"#,
+            r#"{"pass\u0077ord":"%"}"#,
+            r#"{"\u0070\u0061ssword": ["a", "%"]}"#,
+            r#"{"d":"{\"pass\\u0077ord\":\"%\"}"}"#,
+            r#"{"name":"pass\u0077ord","value":"%"}"#,
+            r#"<param name="password" value="%"/>"#,
+            "<Name>password</Name><Value>%</Value>",
         ] {
             // The secret goes in the last mark that is not the start of a percent code.
             let codes = form.contains("%3") || form.contains("%2");
@@ -799,6 +813,29 @@ mod tests {
                 "the monkey => banana, compass: north",
             ),
             ("LOGIN failed for one account", "LOGIN ****** for one account"),
+            (
+                r#"{"pin": 13, "led_pin": "GPIO13"}"#,
+                r#"{"pin": 13, "led_pin": "GPIO13"}"#,
+            ),
+            (
+                r#"{"pin": "output", "pins": [1000]}"#,
+                r#"{"pin": "output", "pins": [1000]}"#,
+            ),
+            ("spin=1000 pin=PB_12", "spin=1000 pin=PB_12"),
+            ("pin=4821 mode=fast", "pin=**** mode=fast"),
+            (
+                r#"{"jwt":{"enabled":true,"ttl":3600}}"#,
+                r#"{"jwt":{"enabled":true,"ttl":3600}}"#,
+            ),
+            (
+                "the password.txt file, password.value",
+                "the password.txt file, password.value",
+            ),
+            ("password|token|user", "password|token|user"),
+            (
+                r#"{"n\u0061me":"caf\u00e9 \u0061","password":"ab"}"#,
+                r#"{"n\u0061me":"caf\u00e9 \u0061","password":"**"}"#,
+            ),
         ] {
             assert_eq!(left(text), expected);
         }
@@ -824,6 +861,9 @@ mod tests {
             "%22",
             "password%253D",
             "[",
+            "pin=",
+            "\\u0061",
+            "password.value",
         ] {
             let text = piece.repeat(1_000_000 / piece.len());
             let started = std::time::Instant::now();

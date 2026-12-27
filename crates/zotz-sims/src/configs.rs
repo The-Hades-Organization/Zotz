@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
+use zotz_spec::files;
 
 use crate::catalog::Version;
 use crate::error::SimsError;
@@ -129,11 +130,10 @@ pub fn save(
             .as_secs(),
         run: run.clone(),
     };
-    fs::create_dir_all(&paths.configs).map_err(|err| SimsError::io(&paths.configs, err))?;
+    files::create_dir_all(&paths.configs).map_err(|err| SimsError::io(&paths.configs, err))?;
     let text = toml::to_string_pretty(&saved).map_err(|err| SimsError::format(&file, err))?;
     let temporary = file.with_extension("toml.tmp");
-    fs::write(&temporary, text).map_err(|err| SimsError::io(&temporary, err))?;
-    fs::rename(&temporary, &file).map_err(|err| SimsError::io(&file, err))?;
+    files::replace(&file, &temporary, text).map_err(|err| SimsError::io(&file, err))?;
     Ok(saved)
 }
 

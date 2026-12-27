@@ -13,6 +13,7 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use zotz_spec::files;
 
 /// Nome do dispositivo quando o chamador não dá outro.
 pub const DEFAULT_DEVICE: &str = "device";
@@ -97,7 +98,7 @@ impl DeviceStore {
         {
             return Err(StoreError::InvalidDevice(device.to_owned()));
         }
-        fs::create_dir_all(dir).map_err(|source| StoreError::Io {
+        files::create_dir_all(dir).map_err(|source| StoreError::Io {
             path: dir.to_path_buf(),
             source,
         })?;
@@ -191,8 +192,7 @@ fn write_file(path: &Path, values: &Values) -> Result<(), StoreError> {
     })?;
     text.push('\n');
     let temporary = path.with_extension("json.tmp");
-    fs::write(&temporary, text).map_err(io_error)?;
-    fs::rename(&temporary, path).map_err(io_error)
+    files::replace(path, &temporary, text).map_err(io_error)
 }
 
 /// Nomes dos dispositivos que têm arquivo em `dir`, em ordem.

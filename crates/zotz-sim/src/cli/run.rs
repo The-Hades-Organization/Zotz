@@ -1,11 +1,10 @@
 //! Do plano ao simulador no ar.
 
-use std::fs::File;
 use std::io::{self, Write};
 use std::sync::Arc;
 use std::time::Duration;
 
-use zotz_spec::Spec;
+use zotz_spec::{Spec, files};
 
 use super::args::SimulateOptions;
 use super::error::CliError;
@@ -95,7 +94,7 @@ pub(super) async fn run_labeled(
         );
     }
     let writer: Box<dyn Write + Send> = match &args.log {
-        Some(path) => Box::new(File::create(path).map_err(|err| CliError::context(path.display(), err))?),
+        Some(path) => Box::new(files::create(path).map_err(|err| CliError::context(path.display(), err))?),
         None => Box::new(io::stdout()),
     };
     let log = SessionLog::with_system_clock(writer).with_detail(args.log_detail);

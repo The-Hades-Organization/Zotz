@@ -128,7 +128,7 @@ mod imp {
 
     pub fn serve(path: PathBuf) -> Result<Inbox, SimsError> {
         if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(|err| SimsError::io(dir, err))?;
+            zotz_spec::files::create_dir_all(dir).map_err(|err| SimsError::io(dir, err))?;
         }
         if path.exists() {
             if UnixStream::connect(&path).is_ok() {

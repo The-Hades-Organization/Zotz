@@ -16,7 +16,7 @@ use zotz_emit::{
 use zotz_infer::{Framing, LengthAnchor, LengthCounts, LengthEncoding};
 use zotz_sim::cli::manifest::Manifest;
 use zotz_sim::{CapturedMessage, measure_coverage};
-use zotz_spec::{DeviceRole, Direction as SpecDirection, Spec};
+use zotz_spec::{DeviceRole, Direction as SpecDirection, Spec, files};
 
 use crate::commands::emit_build::{BuildPlan, build};
 use crate::commands::simulate::load_spec;
@@ -236,9 +236,9 @@ fn write_generated(output: &std::path::Path, files: Vec<GeneratedFile>) -> Resul
             continue;
         }
         if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(|err| CliError::context(parent.display(), err))?;
+            files::create_dir_all(parent).map_err(|err| CliError::context(parent.display(), err))?;
         }
-        std::fs::write(&path, file.contents).map_err(|err| CliError::context(path.display(), err))?;
+        files::write(&path, file.contents).map_err(|err| CliError::context(path.display(), err))?;
         println!("Wrote {}", path.display());
     }
     Ok(())
@@ -278,7 +278,7 @@ fn kaitai(args: &KaitaiArgs) -> Result<(), CliError> {
     };
     match &args.output {
         Some(path) => {
-            std::fs::write(path, file.contents).map_err(|err| CliError::context(path.display(), err))?;
+            files::write(path, file.contents).map_err(|err| CliError::context(path.display(), err))?;
             println!("Wrote {}", path.display());
         }
         None => print!("{}", file.contents),
@@ -530,7 +530,7 @@ fn diagram(args: &DiagramArgs) -> Result<(), CliError> {
     let text = render_diagram(&spec, format).map_err(|err| CliError::failure(err.to_string()))?;
     match &args.output {
         Some(path) => {
-            std::fs::write(path, text).map_err(|err| CliError::context(path.display(), err))?;
+            files::write(path, text).map_err(|err| CliError::context(path.display(), err))?;
             println!("Wrote {}", path.display());
         }
         None => print!("{text}"),
@@ -567,7 +567,7 @@ fn dissector(args: &DissectorArgs) -> Result<(), CliError> {
     let text = render_dissector(&spec, &options).map_err(|err| CliError::failure(err.to_string()))?;
     match &args.output {
         Some(path) => {
-            std::fs::write(path, text).map_err(|err| CliError::context(path.display(), err))?;
+            files::write(path, text).map_err(|err| CliError::context(path.display(), err))?;
             println!("Wrote {}", path.display());
         }
         None => print!("{text}"),
@@ -614,7 +614,7 @@ fn report(args: &ReportArgs) -> Result<(), CliError> {
     let profile = args.target.resolve(role)?;
     let dataset = Dataset::load(&args.capture, &profile)?;
     let context = build_context(&spec, &dataset);
-    std::fs::write(&args.output, render_report(&spec, &context))
+    files::write(&args.output, render_report(&spec, &context))
         .map_err(|err| CliError::context(args.output.display(), err))?;
     println!("Wrote {}", args.output.display());
     Ok(())
