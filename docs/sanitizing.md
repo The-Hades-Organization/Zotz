@@ -18,6 +18,14 @@ sensitive), `--seed <N>` (reproducible mapping; random by default), `--json` (th
 - Credentials: the value after keys such as `user`, `pass`, `password`, `token`, `key`, `secret` in text and JSON, the
   text of XML elements named by them (`<Password>`, `<ns:Token>`), and authentication headers. The key can be the last
   word of a longer name (`new_password`, `authToken`, `<APIToken>`).
+  - In JSON: also in lists and objects (`"password": ["a", "b"]`, `"token": {"value": "a"}`), in pairs
+    (`{"name": "password", "value": "a"}`) and in JSON written inside a string (`{\"password\": ...}`). Under `user`,
+    `login`, `key`, `auth` and `community`, which also name other things, an object has only its lists and the entries
+    called `value`, `data`, `text`, `content`, `name` or `id` masked.
+  - In text: after `:`, `=`, `=>` or `:=`, and after `PASS` and `LOGIN`. When the key opens its line, the value
+    goes to the end of the line or to the next `name=` or `name: `, spaces and commas included.
+  - Percent-encoded once or twice (`password%3Da`, `%22password%22%3A%5B%22a%22%5D`), in these forms except the commands.
+  - The user and the password of a URL (`rtsp://user:password@host`).
 - Serials: the value after keys such as `serial`, `serialNumber`, `deviceid`, `imei`, in the same forms, and constant
   alphanumeric identifiers in identification responses.
 - MACs (`xx:xx:..`, `xx-xx-..`) and IP addresses, in payloads and in the Ethernet and IP headers.
@@ -27,14 +35,17 @@ sensitive), `--seed <N>` (reproducible mapping; random by default), `--json` (th
 
 Detection goes by the name of the key, so it does not find everything. These need a rule in the mask file:
 
-- a secret under another name (`<Proof>`, `sid` outside a cookie header) or in a binary field;
+- the second of two quoted values (`password: "a" "b"`);
+- a secret under another name (`<Proof>`, `pin`, `jwt`, `sid` outside a cookie header) or in a binary field;
+- a secret whose key has another separator (`password|a`, `password.value=a`) or is written with codes (`"pass\u0077ord"`);
+- the rest of a value with spaces that is not quoted, when its key does not open the line (`login ok password=a b`);
 - a secret in an element inside or after the named one (`<Token><Value>abc</Value></Token>`), unless that element also has
   the name of a key, or in the text that follows an element inside it;
 - a secret beside its name in an attribute (`<param name="password">`), or in XML escaped inside another document
   (`&lt;Password&gt;`).
 
 A value split between two UDP datagrams is not found, not even by a rule that looks for its key, because each datagram is
-read on its own. TCP is put back together first, up to 64 MiB in each direction.
+read on its own. TCP is put back together first, one stream for each direction of each connection.
 
 Look for the values you know (user names, serials, tokens) in the masked file before you share it.
 

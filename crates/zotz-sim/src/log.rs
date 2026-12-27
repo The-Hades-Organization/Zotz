@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
+use zotz_spec::text::for_terminal;
 use zotz_spec::{FallbackReason, FidelityLevel, ResponseFidelity};
 
 use crate::hex;
@@ -608,7 +609,8 @@ impl SessionLog {
             .writer
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        writer.write_all(line.as_bytes())?;
+        // The log goes to the terminal when it has no file.
+        writer.write_all(for_terminal(&line).as_bytes())?;
         writer.flush()
     }
 }

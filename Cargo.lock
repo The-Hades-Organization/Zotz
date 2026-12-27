@@ -1625,6 +1625,7 @@ dependencies = [
  "serde_json",
  "toml",
  "zotz-sim",
+ "zotz-spec",
 ]
 
 [[package]]

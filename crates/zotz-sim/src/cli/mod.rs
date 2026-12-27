@@ -30,12 +30,14 @@
 //! a exigência no próprio `Parser`:
 //! `#[command(mut_arg("channel", |arg| arg.requires(clap::builder::Resettable::Reset)))]`. Com a gravação embutida,
 //! o manifesto embutido não é consultado, e `--filter`, `--manifest`, `--channel`, `--role`, `--tls-keylog`,
-//! `--decrypt-plugin` e `--decrypt-plugin-timeout-ms` são erro de uso.
-
+//! `--decrypt-plugin`, `--decrypt-plugin-timeout-ms` e `--allow-manifest-plugin` são erro de uso.
 //!
 //! Um executável com vários canais embutidos chama [`run_channels`], que roda cada canal por esse mesmo caminho.
 
 #![deny(missing_docs)]
+
+#[macro_use]
+mod output;
 
 mod args;
 mod channels;

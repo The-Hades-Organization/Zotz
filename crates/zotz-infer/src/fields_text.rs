@@ -72,6 +72,11 @@ const MAX_GLUE_COLUMNS: usize = 16;
 /// Maior sufixo de dígitos que pode ser do token seguinte (o primeiro octeto de um IPv4).
 const MAX_HOST_DIGITS: usize = 3;
 
+/// Most tokens a message of a text type can have. Above it the type is a list or a document rather than a line with
+/// fields, and the later steps, which compare fields with each other, would take a time out of proportion to the capture.
+/// The type then goes through the byte alignment, which has its own limit.
+pub(crate) const MAX_TEXT_TOKENS: usize = 512;
+
 /// Papel de uma peça da mensagem tokenizada.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PieceRole {
@@ -277,9 +282,24 @@ pub(crate) fn tokenize(messages: &[&[u8]]) -> Option<TextLayout> {
 
 /// Como `tokenize`, cortando os tokens colados onde `glue` manda (e onde todas as mensagens do tipo têm os dígitos).
 pub(crate) fn tokenize_with_glue(messages: &[&[u8]], glue: &Glue) -> Option<TextLayout> {
-    SEPARATORS
-        .iter()
-        .find_map(|separator| tokenize_with(messages, *separator, glue))
+    for separator in SEPARATORS {
+        if too_many_tokens(messages, separator) {
+            return None;
+        }
+        if let Some(layout) = tokenize_with(messages, separator, glue) {
+            return Some(layout);
+        }
+    }
+    None
+}
+
+/// The separator is consistent in the type, but gives more tokens than [`MAX_TEXT_TOKENS`].
+fn too_many_tokens(messages: &[&[u8]], separator: u8) -> bool {
+    let count = |message: &&[u8]| message.iter().filter(|byte| **byte == separator).count();
+    let Some(first) = messages.first().map(count) else {
+        return false;
+    };
+    first >= MAX_TEXT_TOKENS && messages.iter().all(|message| count(message) == first)
 }
 
 fn tokenize_with(messages: &[&[u8]], separator: u8, glue: &Glue) -> Option<TextLayout> {
@@ -460,6 +480,18 @@ mod tests {
             ]
         );
         assert!(found.pieces.iter().all(|piece| piece.delimiter.is_none()));
+    }
+
+    #[test]
+    fn given_a_type_with_more_tokens_than_the_limit_then_it_is_not_split_into_tokens() {
+        let line = |tokens: usize| {
+            let mut line = "ab ".repeat(tokens - 1).into_bytes();
+            line.extend_from_slice(b"cd");
+            line
+        };
+        let (most, over) = (line(MAX_TEXT_TOKENS), line(MAX_TEXT_TOKENS + 1));
+        assert_eq!(layout(&[&most, &most]).expect("text").raw_token_count, MAX_TEXT_TOKENS);
+        assert_eq!(layout(&[&over, &over]), None);
     }
 
     #[test]

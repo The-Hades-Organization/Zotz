@@ -9,7 +9,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use zotz_sims::monitor::{self, CpuMeter, Usage};
 use zotz_sims::options::{OptionKind, OptionSpec};
-use zotz_sims::run::{self, ChannelPorts, Invocation, RunStatus};
+use zotz_sims::run::{self, ChannelPorts, RunStatus};
 use zotz_sims::{Catalog, Paths, RunConfig};
 
 /// Linhas de saída guardadas por compilação.
@@ -294,30 +294,6 @@ impl RunForm {
     }
 }
 
-/// A linha de comando para colar num terminal, com aspas onde precisa.
-pub fn shell_line(invocation: &Invocation) -> String {
-    let mut parts: Vec<String> = invocation
-        .env
-        .iter()
-        .map(|(name, value)| format!("{name}={}", quote(value)))
-        .collect();
-    parts.push(quote(&invocation.program.to_string_lossy()));
-    parts.extend(invocation.args.iter().map(|arg| quote(arg)));
-    parts.join(" ")
-}
-
-fn quote(text: &str) -> String {
-    let plain = !text.is_empty()
-        && text
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "-_./:=@,+%".contains(c));
-    if plain {
-        text.to_owned()
-    } else {
-        format!("'{}'", text.replace('\'', r"'\''"))
-    }
-}
-
 /// Bytes em KiB, MiB ou GiB.
 pub fn bytes(count: u64) -> String {
     const UNITS: [&str; 4] = ["B", "KiB", "MiB", "GiB"];
@@ -368,8 +344,6 @@ pub fn uptime(started: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use zotz_sims::options::common_options;
 
     use super::*;
@@ -425,21 +399,6 @@ mod tests {
         let form = RunForm::from_config(&config, &options);
         assert!(form.flags["loose-match"]);
         assert_eq!(form.to_config(&options).unwrap(), config);
-    }
-
-    #[test]
-    fn given_an_invocation_when_making_a_shell_line_then_only_odd_words_are_quoted() {
-        let mut env = BTreeMap::new();
-        env.insert("SENSOR_PROFILE".to_owned(), "a b".to_owned());
-        let line = shell_line(&Invocation {
-            program: PathBuf::from("/sims/sensor/bin/sensor"),
-            args: vec!["--listen".to_owned(), "127.0.0.1:20000".to_owned(), "it's".to_owned()],
-            env,
-        });
-        assert_eq!(
-            line,
-            r"SENSOR_PROFILE='a b' /sims/sensor/bin/sensor --listen 127.0.0.1:20000 'it'\''s'"
-        );
     }
 
     #[test]

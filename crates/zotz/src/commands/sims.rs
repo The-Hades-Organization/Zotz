@@ -10,6 +10,7 @@ use zotz_sims::mcp::Server;
 use zotz_sims::options::{self, OptionKind};
 use zotz_sims::run::{self, ChannelPorts, RunConfig};
 use zotz_sims::{Catalog, Paths, SimsError, Version, build, monitor, ports};
+use zotz_spec::text::{shell_line, shell_word};
 
 use crate::error::CliError;
 
@@ -388,14 +389,17 @@ fn plan(paths: &Paths, args: &RunArgs) -> Result<(), CliError> {
     print_plan(&planned);
     println!("changes:");
     print_changes(&changes);
-    let env: String = config
-        .env
-        .iter()
-        .map(|(name, value)| format!("{name}={value} "))
-        .collect();
-    match version.binary() {
-        Some(binary) => println!("command: {env}{} {}", binary.display(), arguments.join(" ")),
-        None => println!("command: (not built yet) {env}{}", arguments.join(" ")),
+    match run::invocation(version, &config, &common, &[]) {
+        Ok(invocation) => println!("command: {}", invocation.shell_line()),
+        Err(_) => {
+            let env: String = config
+                .env
+                .iter()
+                .map(|(name, value)| format!("{}={} ", shell_word(name), shell_word(value)))
+                .collect();
+            let arguments = shell_line(arguments.iter().map(String::as_str));
+            println!("command: (not built yet) {env}{arguments}");
+        }
     }
     for conflict in &busy {
         println!("conflict: {conflict}");
@@ -418,7 +422,7 @@ fn start(paths: &Paths, args: &RunArgs) -> Result<(), CliError> {
     let (version_id, config, saved_as) = resolve(paths, args)?;
     let catalog = Catalog::scan(&paths.root).map_err(error)?;
     let version = catalog.find_id(&version_id).map_err(error)?;
-    let common = options::for_version(version);
+    let common = options::accepted_by(version);
     run::arguments(version, &config, &common, &[]).map_err(error)?;
     let mut origin = saved_as;
     if let Some(name) = &args.save {

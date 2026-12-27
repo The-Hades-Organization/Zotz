@@ -217,6 +217,8 @@ impl Server {
                         "invocation": invocation,
                     }));
                 }
+                // From here on the version is started, so its executable may be asked what it accepts.
+                let common = options::accepted_by(version);
                 run::arguments(version, &config, &common, &[])?;
                 let build_first = arguments.get("build").and_then(Value::as_bool) == Some(true);
                 let request = json!({

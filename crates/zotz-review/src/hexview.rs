@@ -4,6 +4,7 @@
 use std::fmt::Write as _;
 
 use zotz_infer::class_name;
+use zotz_spec::text::one_line;
 use zotz_spec::{MessageType, NodeClass, Spec, Structure, StructureShape, normalized_path, walk_blocks};
 
 use crate::decode::decode_field;
@@ -242,7 +243,13 @@ pub fn field_table(views: &[FieldView], selected: Option<usize>) -> String {
         let _ = writeln!(
             out,
             "{mark} {:>2} {:<20} {:>4}..{:<4} {:<12} {:<22} {:.2}",
-            view.index, view.name, view.start, view.end, view.class, view.value, view.confidence
+            view.index,
+            one_line(&view.name),
+            view.start,
+            view.end,
+            view.class,
+            one_line(&view.value),
+            view.confidence
         );
     }
     out
@@ -253,7 +260,7 @@ pub fn render_plain(spec: &Spec, messages: &[(usize, &Captured, Option<usize>)],
     let mut out = String::new();
     for (number, message, matched) in messages {
         let ty = matched.and_then(|index| spec.messages.get(index));
-        let label = ty.map_or("(no type matched)", |ty| ty.id.as_str());
+        let label = ty.map_or_else(|| "(no type matched)".to_owned(), |ty| one_line(&ty.id));
         let _ = writeln!(
             out,
             "Message {number}: {label} ({:?}, {} bytes)",

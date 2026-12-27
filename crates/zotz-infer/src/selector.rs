@@ -3,7 +3,7 @@
 //! mesmo tipo com o mesmo valor no campo recebem respostas de mesma assinatura. Um campo ecoado pode ser seletor (o
 //! caminho do recurso é copiado para a resposta e ao mesmo tempo escolhe o corpo).
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use zotz_spec::{
     Confidence, EchoRule, FieldRule, JsonClass, JsonType, MessageBody, MessageType, Selector, SelectorSource,
@@ -237,17 +237,38 @@ impl<'a> Group<'a> {
                 });
             }
         }
-        sources
+        let mut candidates: Vec<Candidate> = sources
             .into_iter()
             .map(|source| Candidate {
-                values: self
-                    .exchanges
-                    .iter()
-                    .map(|exchange| source.read(self.request, self.body, exchange.bytes))
-                    .collect(),
+                values: Vec::with_capacity(self.exchanges.len()),
                 source,
             })
-            .collect()
+            .collect();
+        // Each request is laid out and its body read once, and not once per candidate.
+        for exchange in &self.exchanges {
+            let spans = self.request.field_spans(exchange.bytes);
+            let body = body_field.and_then(|field| exchange.bytes.get(spans.get(field)?.start..));
+            let scan = body.and_then(scan_json_prefix);
+            let mut by_path: HashMap<&str, &[u8]> = HashMap::new();
+            if let (Some(text), Some(scan)) = (body, &scan) {
+                for node in &scan.nodes {
+                    // A path that repeats is read at its first place, as `SelectorSource::read` does.
+                    by_path
+                        .entry(node.path.as_str())
+                        .or_insert(text.get(node.span.clone()).unwrap_or_default());
+                }
+            }
+            for candidate in &mut candidates {
+                let value = match &candidate.source {
+                    SelectorSource::Field { field } => {
+                        spans.get(*field).and_then(|span| exchange.bytes.get(span.clone()))
+                    }
+                    SelectorSource::JsonPath { path } => by_path.get(path.as_str()).copied(),
+                };
+                candidate.values.push(value.map(<[u8]>::to_vec));
+            }
+        }
+        candidates
     }
 
     /// Pares de candidatos (valor junto) para quando nenhum campo sozinho determina a resposta.
@@ -356,27 +377,28 @@ fn signature_parts(
     response: &MessageType,
     body: Option<&MessageBody>,
     bytes: &[u8],
-    request_values: &[Vec<u8>],
+    request_values: &HashSet<&[u8]>,
 ) -> Vec<(usize, Vec<u8>)> {
     let mut parts = Vec::new();
+    let spans = response.field_spans(bytes);
     for (position, field) in response.fields.iter().enumerate() {
         let echoed = matches!(field.semantics, SemanticClass::Echo) || field.rule.is_some();
         if is_self_changing(&field.semantics) || echoed {
             continue;
         }
-        let Some(span) = response.field_span(bytes, position) else {
+        let Some(span) = spans.get(position).cloned() else {
             parts.push((position, vec![0]));
             continue;
         };
         if body.is_some_and(|body| body.field == position) {
             parts.push((position, json_shape(bytes.get(span.start..).unwrap_or_default())));
         } else {
-            let value = bytes.get(span).unwrap_or_default().to_vec();
+            let value = bytes.get(span).unwrap_or_default();
             // Valor igual a um campo do pedido é cópia dele (eco ainda sem regra): não descreve o recurso.
-            if value.len() >= MIN_COPY_LEN && request_values.contains(&value) {
+            if value.len() >= MIN_COPY_LEN && request_values.contains(value) {
                 continue;
             }
-            parts.push((position, value));
+            parts.push((position, value.to_vec()));
         }
     }
     parts
@@ -386,10 +408,11 @@ fn signature_parts(
 type Reply<'a> = (usize, &'a [u8], Vec<(usize, Vec<u8>)>);
 
 /// Os valores dos campos do pedido, para reconhecer na resposta o que foi copiado dele.
-fn request_values(request: &MessageType, bytes: &[u8]) -> Vec<Vec<u8>> {
-    (0..request.fields.len())
-        .filter_map(|position| request.field_span(bytes, position))
-        .filter_map(|span| bytes.get(span).map(<[u8]>::to_vec))
+fn request_values<'b>(request: &MessageType, bytes: &'b [u8]) -> HashSet<&'b [u8]> {
+    request
+        .field_spans(bytes)
+        .into_iter()
+        .filter_map(|span| bytes.get(span))
         .collect()
 }
 

@@ -92,7 +92,7 @@ JSON lines, UTF-8, one object per line; bytes are lowercase hex.
 - The protocol version is the number in the first line. Zotz refuses an answer with another version: exit `1` with `plugin <path>: protocol version <n> not supported`.
 - Limits: an answer longer than 16 MiB, an answer that is not valid JSON or not of the expected shape, or no answer within `--decrypt-plugin-timeout-ms` (default 5 000) ends the run with exit `1` and a message naming the plugin and the session. When standard input is closed, the plugin has 2 s to exit before it is killed. A non-zero exit status is reported and exits `1`.
 - The plugin's standard error is forwarded to Zotz's, each line prefixed with `plugin: `.
-- The program is run directly, never through a shell; its arguments come only from `--decrypt-plugin-arg`. It runs with the user's rights: a plugin is code the user chose to run.
+- The program is run directly, never through a shell; its arguments come from `--decrypt-plugin-arg`, or from `args` in the manifest. It runs with the user's rights, so it is always the user who chooses it: with `--decrypt-plugin`, or with `--allow-manifest-plugin` for the one in the manifest (since 0.6.2).
 - Keys are the plugin's business (an argument, an environment variable, a file); Zotz never sees them.
 
 ### Example: XOR autokey
@@ -115,6 +115,7 @@ New flags in `TargetArgs`, so every command that reads a capture or recording ac
 | `--decrypt-plugin` | executable | none | Decrypt with this plugin. Conflicts with `--tls-keylog` |
 | `--decrypt-plugin-arg` | string, repeatable | none | One argument for the plugin, in order |
 | `--decrypt-plugin-timeout-ms` | 100 to 600 000 | 5 000 | Longest wait for one plugin answer. Overrides `timeout_ms` of the manifest |
+| `--allow-manifest-plugin` | none | off | Run the plugin that the manifest names in `decrypt_plugin`. Without it the command shows the plugin's command line, runs nothing and exits `2` (since 0.6.2) |
 
 The manifest channel gains two optional keys, `tls_keylog` and `decrypt_plugin` (a table with `path`, `args` and `timeout_ms`, from 100 to 600 000), with paths relative to the manifest file; the flags conflict with them as `--role` does today. The exception is `--decrypt-plugin-timeout-ms`, which also applies to a plugin declared in the manifest and wins over its `timeout_ms`; without a plugin from either source it is a usage error. No new exit code.
 

@@ -1,5 +1,8 @@
 //! Biblioteca interna do crate `zotz`: a lógica que os subcomandos usam.
 
+#[macro_use]
+mod output;
+
 pub mod cli;
 pub mod commands;
 pub mod describe;

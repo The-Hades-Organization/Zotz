@@ -128,7 +128,8 @@ pub fn view(args: &ViewArgs) -> Result<(), CliError> {
     if picked.is_empty() {
         return Err(CliError::failure("no message of the capture matches the selection"));
     }
-    print!("{}", render_plain(&state.spec, &picked, color));
+    // Not the `print!` of this crate: the colours are terminal sequences, and `render_plain` escapes the names.
+    ::std::print!("{}", render_plain(&state.spec, &picked, color));
     Ok(())
 }
 

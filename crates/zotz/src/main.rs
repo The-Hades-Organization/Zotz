@@ -5,6 +5,7 @@ use std::process::ExitCode;
 use clap::Parser;
 use zotz_cli::cli::{Cli, dispatch};
 use zotz_cli::error::EXIT_FAILURE;
+use zotz_spec::text::for_terminal;
 
 /// Options from before the project was renamed, still accepted as aliases, and the names that replace them.
 const RENAMED_OPTIONS: [(&str, &str); 3] = [
@@ -37,7 +38,8 @@ fn main() -> ExitCode {
     match runtime.block_on(dispatch(&cli.command)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            eprintln!("error: {err}");
+            // The message can quote a file, and a file must not send sequences to the terminal.
+            eprintln!("error: {}", for_terminal(&err.to_string()));
             err.exit_code()
         }
     }

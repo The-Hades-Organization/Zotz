@@ -61,7 +61,7 @@ code. The difference is the sources: `--spec` and `--recording` are optional and
 `--manifest` applies only together with `--recording FILE`. The hooks are matched by the message type ids of the
 specification used to generate the crate: with another `--spec`, a hook whose id is gone is not called.
 
-| Run with | Capture options (`--filter`, `--role`, `--manifest`, `--channel`, `--tls-keylog`, `--decrypt-plugin`, `--decrypt-plugin-timeout-ms`) |
+| Run with | Capture options (`--filter`, `--role`, `--manifest`, `--channel`, `--tls-keylog`, `--decrypt-plugin`, `--decrypt-plugin-timeout-ms`, `--allow-manifest-plugin`) |
 |---|---|
 | The built-in recording | Usage error (exit `2`): there is no capture to read. The built-in manifest is not consulted |
 | `--recording FILE` | They apply to the file, as in `simulate` |
@@ -71,7 +71,8 @@ With `--recording FILE` and a built-in manifest:
 - the manifest applies unless `--manifest` replaces it, so `--role` is a usage error;
 - a manifest with several channels needs `--channel NAME`;
 - relative paths in it (`tls_keylog`, `decrypt_plugin`) are resolved from the current directory, not from where the
-  manifest was when you generated the crate.
+  manifest was when you generated the crate;
+- its `decrypt_plugin` runs only with `--allow-manifest-plugin`.
 
 The flags given to `emit simulator` to read the recording are not remembered: pass them again with `--recording FILE`,
 unless they are in the manifest.

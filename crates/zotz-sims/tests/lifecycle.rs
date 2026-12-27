@@ -26,7 +26,7 @@ fn given_a_built_version_when_starting_and_stopping_then_the_run_is_listed_alive
     let version = catalog.find("sensor", None).unwrap();
     let config = RunConfig {
         instances: 2,
-        listen: "127.0.0.1:47000".parse().unwrap(),
+        listen: "127.0.0.1:27000".parse().unwrap(),
         ..RunConfig::default()
     };
 
@@ -40,7 +40,7 @@ fn given_a_built_version_when_starting_and_stopping_then_the_run_is_listed_alive
     wait_for_output(&record.output);
     let output = run::output_tail(&record, 5).unwrap();
     assert!(
-        output[0].starts_with("started --listen 127.0.0.1:47000 --instances 2 --log"),
+        output[0].starts_with("started --listen 127.0.0.1:27000 --instances 2 --log"),
         "{output:?}"
     );
 

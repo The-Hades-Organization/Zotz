@@ -3,6 +3,8 @@
 use std::fmt;
 use std::process::ExitCode;
 
+use zotz_spec::text::for_terminal;
+
 /// Código de saída: sucesso.
 pub const EXIT_OK: u8 = 0;
 /// Código de saída: falha de execução (arquivo ilegível ou inválido, rede, gravação).
@@ -74,7 +76,9 @@ impl CliError {
 
 impl fmt::Display for CliError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.message)
+        // The message can quote a file, and a file must not send sequences to the terminal. Here, because generated
+        // simulators print the error themselves.
+        write!(f, "{}", for_terminal(&self.message))
     }
 }
 

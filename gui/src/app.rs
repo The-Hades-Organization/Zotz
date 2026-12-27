@@ -24,7 +24,7 @@ use zotz_sims::configs::{self, Change};
 use zotz_sims::control::{self, Inbox};
 use zotz_sims::options::{self, OptionKind, OptionSpec};
 use zotz_sims::run::{self, ChannelPlan, RunRecord, RunStatus};
-use zotz_sims::{Catalog, Paths, RunConfig, SavedConfig, Version, build as builds};
+use zotz_sims::{Catalog, Paths, RunConfig, SavedConfig, Version, build as builds, shell_word};
 
 use crate::assets::LOGO;
 use crate::background::Background;
@@ -408,7 +408,9 @@ impl Manager {
     }
 
     fn start(&mut self, cx: &mut Context<Self>) -> Result<RunRecord, String> {
-        let outcome = self.prepared(cx).and_then(|(version, options, config)| {
+        let outcome = self.prepared(cx).and_then(|(version, _, config)| {
+            // Only a run may ask the executable what it accepts; the form shows what this version of Zotz knows.
+            let options = options::accepted_by(&version);
             run::start(&self.paths, &version, &config, &options, self.loaded_from.as_deref())
                 .map_err(|err| err.to_string())
         });
@@ -462,7 +464,7 @@ impl Manager {
         });
         match outcome {
             Ok(invocation) => {
-                cx.write_to_clipboard(ClipboardItem::new_string(model::shell_line(&invocation)));
+                cx.write_to_clipboard(ClipboardItem::new_string(invocation.shell_line()));
                 self.notice = Some(Notice {
                     error: false,
                     text: tr("common.copied").to_owned(),
@@ -1063,8 +1065,8 @@ impl Manager {
             .into_any_element();
         let socket = control::socket(&self.paths).display().to_string();
         let command = format!(
-            "claude mcp add zotz-sims -e ZOTZ_SIMS_ROOT={} -- zotz sims mcp",
-            self.paths.root.display()
+            "claude mcp add zotz-sims -e {} -- zotz sims mcp",
+            shell_word(&format!("ZOTZ_SIMS_ROOT={}", self.paths.root.display()))
         );
         let connected = self.control.is_some();
         let agent = v_flex()

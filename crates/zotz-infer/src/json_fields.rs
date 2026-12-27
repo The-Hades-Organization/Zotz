@@ -2,7 +2,7 @@
 //! de cada mensagem por caminho e une os objetos observados num esquema (tipo, opcionalidade, faixa, tamanho). A classe
 //! de cada caminho vem de `json_detect`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use serde_json::Value;
 use zotz_capture::SessionId;
@@ -37,23 +37,29 @@ pub(crate) struct Occurrence {
 #[derive(Debug, Default)]
 pub(crate) struct ParsedBody {
     pub occurrences: Vec<(String, Occurrence)>,
+    /// The first occurrence of each path, and the first one that is a list.
+    first: HashMap<String, usize>,
+    first_list: HashMap<String, usize>,
 }
 
 impl ParsedBody {
     /// Valor escalar do caminho, quando ele aparece uma vez só (caminho sem `[]`).
     pub fn scalar(&self, path: &str) -> Option<&Value> {
-        self.occurrences
-            .iter()
-            .find(|(candidate, _)| candidate == path)
-            .and_then(|(_, occurrence)| occurrence.value.as_ref())
+        self.occurrences[*self.first.get(path)?].1.value.as_ref()
     }
 
     /// Itens da lista no caminho.
     pub fn items(&self, path: &str) -> Option<usize> {
-        self.occurrences
-            .iter()
-            .find(|(candidate, occurrence)| candidate == path && occurrence.kind == JsonType::Array)
-            .map(|(_, occurrence)| occurrence.items)
+        Some(self.occurrences[*self.first_list.get(path)?].1.items)
+    }
+
+    fn push(&mut self, path: String, occurrence: Occurrence) {
+        let at = self.occurrences.len();
+        if occurrence.kind == JsonType::Array {
+            self.first_list.entry(path.clone()).or_insert(at);
+        }
+        self.first.entry(path.clone()).or_insert(at);
+        self.occurrences.push((path, occurrence));
     }
 }
 
@@ -88,7 +94,7 @@ pub(crate) fn parse_body(bytes: &[u8], message: usize, session: SessionId) -> Op
         } else {
             None
         };
-        body.occurrences.push((
+        body.push(
             node.path.clone(),
             Occurrence {
                 message,
@@ -97,7 +103,7 @@ pub(crate) fn parse_body(bytes: &[u8], message: usize, session: SessionId) -> Op
                 items: node.items,
                 kind: node.kind,
             },
-        ));
+        );
     }
     Some(body)
 }

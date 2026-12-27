@@ -342,16 +342,25 @@ fn request_fields_of<'a>(
                 .map(|(request, response)| (*response, (*request, request_kind))),
         );
     }
+    let requests: Vec<Option<(usize, &TypeFields)>> = samples
+        .iter()
+        .map(|sample| request_of.get(&sample.message).copied())
+        .collect();
     (0..field_count)
-        .map(|index| RequestField {
-            index,
-            values: samples
-                .iter()
-                .map(|sample| {
-                    let (request, request_kind) = request_of.get(&sample.message)?;
-                    field_slice(flows, types, request_kind, *request, index)
-                })
-                .collect(),
+        .filter_map(|index| {
+            let mut different = 0;
+            let mut values = Vec::with_capacity(samples.len());
+            for (sample, request) in samples.iter().zip(&requests) {
+                let value =
+                    request.and_then(|(request, request_kind)| field_slice(flows, types, request_kind, request, index));
+                different += usize::from(value.is_some_and(|value| value != sample.bytes));
+                // Most fields of a request are not the source: comparing stops once this one cannot be.
+                if !detect_echo::may_be_source(different, samples.len()) {
+                    return None;
+                }
+                values.push(value);
+            }
+            Some(RequestField { index, values })
         })
         .collect()
 }

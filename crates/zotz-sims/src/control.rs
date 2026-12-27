@@ -88,6 +88,7 @@ pub fn serve(paths: &Paths) -> Result<Inbox, SimsError> {
 #[cfg(unix)]
 mod imp {
     use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::fs::PermissionsExt;
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::path::{Path, PathBuf};
     use std::sync::mpsc;
@@ -139,6 +140,9 @@ mod imp {
             std::fs::remove_file(&path).map_err(|err| SimsError::io(&path, err))?;
         }
         let listener = UnixListener::bind(&path).map_err(|err| SimsError::io(&path, err))?;
+        // A request can build and start a simulator: only the owner of the session may send one.
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))
+            .map_err(|err| SimsError::io(&path, err))?;
         let (sender, pending) = mpsc::channel();
         std::thread::Builder::new()
             .name("sims-control".to_owned())

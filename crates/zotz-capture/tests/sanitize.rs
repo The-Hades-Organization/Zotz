@@ -298,3 +298,223 @@ fn a_recording_exports_to_a_readable_pcap() {
     assert!(messages >= 2);
     assert!(!contains(&std::fs::read(&output).unwrap(), b"hunter2xyz"));
 }
+
+/// A segment of the client that opens a connection.
+fn syn_frame(sequence: u32) -> Vec<u8> {
+    let mut frame = tcp_frame(true, sequence, b"");
+    frame[14 + 20 + 13] = 0x02;
+    frame
+}
+
+/// The payloads of the frames after sanitizing them.
+fn sanitized_payloads(name: &str, frames: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
+    let path = scratch(name);
+    let frames: Vec<SanitizedFrame> = (0..).zip(frames).map(|(at, data)| frame_of(data, at)).collect();
+    write_pcap(&mut std::fs::File::create(&path).unwrap(), LinkType::Ethernet, &frames).unwrap();
+    let mut masker = Masker::new(MaskRules::builtin(), 7);
+    let sanitized = sanitize_capture(&Capture::open(&path).unwrap(), &mut masker).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    sanitized
+        .frames
+        .into_iter()
+        .map(|frame| frame.data[54..].to_vec())
+        .collect()
+}
+
+const FIRST_PART: &[u8] = b"user=bob&pass";
+const SECOND_PART: &[u8] = b"word=hunter2xyz\r\n";
+
+#[test]
+fn a_port_used_again_is_another_stream() {
+    // The second connection starts far away, or over the numbers of the first one.
+    for (name, second) in [("far", 3_000_000_000u32), ("near", 995), ("wrap", u32::MAX - 4)] {
+        let payloads = sanitized_payloads(
+            &format!("reuse-{name}.pcap"),
+            vec![
+                syn_frame(1000),
+                tcp_frame(true, 1001, b"hello, this is the first connection\r\n"),
+                syn_frame(second),
+                syn_frame(second),
+                tcp_frame(true, second.wrapping_add(1), FIRST_PART),
+                tcp_frame(true, second.wrapping_add(1 + FIRST_PART.len() as u32), SECOND_PART),
+            ],
+        );
+        assert_eq!(payloads[1], b"hello, this is the first connection\r\n", "{name}");
+        assert!(
+            payloads[4].starts_with(b"user=") && payloads[4].ends_with(b"&pass"),
+            "{name}"
+        );
+        assert!(
+            payloads[5].starts_with(b"word=") && payloads[5].ends_with(b"\r\n"),
+            "{name}"
+        );
+        assert!(!contains(&payloads[5], b"hunter2xyz"), "{name}");
+    }
+}
+
+#[test]
+fn a_far_segment_does_not_split_the_rest_of_the_stream() {
+    let far = 1000 + 1_500_000_000;
+    let payloads = sanitized_payloads(
+        "far-segment.pcap",
+        vec![
+            tcp_frame(true, 1000, FIRST_PART),
+            tcp_frame(true, far, b"token=abcdef"),
+            tcp_frame(true, 1000 + FIRST_PART.len() as u32, SECOND_PART),
+        ],
+    );
+    assert!(!contains(&payloads[1], b"abcdef"));
+    assert!(payloads[2].starts_with(b"word=") && !contains(&payloads[2], b"hunter2xyz"));
+}
+
+/// The parts of `password=S3cr3tAA&` around another frame: the value is masked whatever the order of the SYN.
+#[test]
+fn a_syn_out_of_place_does_not_split_a_stream() {
+    let first = |sequence: u32| tcp_frame(true, sequence, b"password=S3c");
+    let second = |sequence: u32| tcp_frame(true, sequence + 12, b"r3tAA&x=1");
+    let from_server = |sequence: u32, payload: &[u8]| tcp_frame(false, sequence, payload);
+    let mut syn_ack = tcp_frame(false, 5000, b"");
+    syn_ack[14 + 20 + 13] = 0x12;
+    let server = [from_server(5001, b"password=S3c"), from_server(5013, b"r3tAA&x=1")];
+    for (name, frames) in [
+        ("late", vec![first(1001), syn_frame(1000), second(1001)]),
+        ("later", vec![first(1201), syn_frame(1000), second(1201)]),
+        (
+            "stray",
+            vec![syn_frame(1000), first(1001), syn_frame(9_000_000), second(1001)],
+        ),
+        (
+            "strays",
+            vec![
+                first(1001),
+                syn_frame(77),
+                syn_frame(88_000_000),
+                syn_frame(1500),
+                second(1001),
+            ],
+        ),
+        (
+            "reused",
+            vec![
+                syn_frame(100),
+                tcp_frame(true, 101, b"x=1&"),
+                second(5_000_001),
+                syn_frame(5_000_000),
+                first(5_000_001),
+            ],
+        ),
+        (
+            "stray before data",
+            vec![
+                syn_frame(100),
+                syn_frame(900_000_000),
+                tcp_frame(true, 101, b"x=1&"),
+                syn_frame(5_000_000),
+                second(5_000_001),
+                first(5_000_001),
+            ],
+        ),
+        (
+            "server first",
+            vec![syn_ack, server[0].clone(), syn_frame(1000), server[1].clone()],
+        ),
+    ] {
+        let payloads = sanitized_payloads(&format!("syn-{name}.pcap"), frames);
+        assert!(
+            payloads.iter().any(|payload| payload.starts_with(b"password=")),
+            "{name}"
+        );
+        for payload in &payloads {
+            assert!(!contains(payload, b"S3c") && !contains(payload, b"r3tAA"), "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_connection_without_its_syn_starts_a_line() {
+    let payloads = sanitized_payloads(
+        "no-syn.pcap",
+        vec![
+            tcp_frame(true, 101, b"x=1&"),
+            tcp_frame(true, 5_000_001, b"Authorization: Bearer S3cr3tAA\r\n"),
+        ],
+    );
+    assert!(payloads[1].starts_with(b"Authorization: Bearer ") && !contains(&payloads[1], b"S3cr3tAA"));
+}
+
+#[test]
+fn connections_with_the_same_numbers_keep_their_content() {
+    let secret = b"user=bob&password=S3cr3tAA&x=1";
+    let payloads = sanitized_payloads(
+        "same-numbers.pcap",
+        vec![
+            syn_frame(100),
+            tcp_frame(true, 101, secret),
+            syn_frame(100),
+            tcp_frame(true, 101, b"GET / HTTP/1.1"),
+            tcp_frame(true, 115, b"\r\nHost: x\r\n"),
+        ],
+    );
+    assert!(payloads[1].starts_with(b"user=") && payloads[1].ends_with(b"&x=1"));
+    assert!(!contains(&payloads[1], b"S3cr3tAA"));
+    assert_eq!(payloads[3], b"GET / HTTP/1.1");
+    assert_eq!(payloads[4], b"\r\nHost: x\r\n");
+}
+
+#[test]
+fn a_keep_alive_does_not_split_a_value() {
+    let payloads = sanitized_payloads(
+        "keep-alive.pcap",
+        vec![
+            tcp_frame(true, 1001, b"password=S3c"),
+            tcp_frame(true, 1012, b"\0"),
+            tcp_frame(true, 1013, b"r3tAA&x=1"),
+        ],
+    );
+    assert!(payloads[0].starts_with(b"password=") && !contains(&payloads[0], b"S3c"));
+    assert_eq!(payloads[1], b"\0");
+    assert!(payloads[2].ends_with(b"&x=1") && !contains(&payloads[2], b"r3tAA"));
+}
+
+#[test]
+fn a_value_is_found_in_either_of_two_connections_with_the_same_numbers() {
+    let at = |sequence, payload: &[u8]| tcp_frame(true, sequence, payload);
+    for (name, frames) in [
+        (
+            "short",
+            vec![at(101, b"GET /\r\n"), at(101, b"password=S3c"), at(113, b"r3tAA&")],
+        ),
+        (
+            "pair",
+            vec![
+                at(101, b"x=1&y=2\r\n"),
+                at(101, b"x=9&"),
+                at(105, b"password="),
+                at(114, b"r3tAA&"),
+            ],
+        ),
+        (
+            "same start",
+            vec![
+                at(101, b"password=S3c"),
+                at(113, b"xyzab&"),
+                at(101, b"password=S3c"),
+                at(113, b"r3tAA&"),
+            ],
+        ),
+        (
+            "probe",
+            vec![at(101, b"password=S3c"), at(113, b"\0"), at(113, b"r3tAA&")],
+        ),
+    ] {
+        let sizes: Vec<usize> = frames.iter().map(|frame| frame.len() - 54).collect();
+        let payloads = sanitized_payloads(&format!("same-{name}.pcap"), frames);
+        assert!(payloads.iter().map(Vec::len).eq(sizes), "{name}");
+        for payload in &payloads {
+            assert!(
+                !contains(payload, b"S3c") && !contains(payload, b"r3tAA"),
+                "{name}: {payload:?}"
+            );
+        }
+    }
+}

@@ -58,6 +58,8 @@ actions = ["connect", "read-state", "write-config", "read-config", "idle-120s"]
 | `channel.name` | yes | Not empty, unique within the manifest |
 | `channel.role` | yes | `client` (the device dials out) or `server` (the device listens) |
 | `channel.transport` | yes | `tcp` or `udp` |
+| `channel.tls_keylog` | no | A TLS key log, relative to the manifest. Not together with `decrypt_plugin` |
+| `channel.decrypt_plugin` | no | `{ path = "...", args = [...], timeout_ms = 5000 }`: the [program that decrypts the channel](v0.3.0/decrypt.md#cipher-plugins). It runs only when the command has `--allow-manifest-plugin` |
 | `channel.port` | yes | 1 to 65535; a (transport, port) pair is used by one channel only, so the same number may appear once on TCP and once on UDP |
 | `channel.expected_level` | yes | `N0` to `N5`, upper case ([fidelity.md](fidelity.md)) |
 | `channel.notes` | no | Free text |
