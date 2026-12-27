@@ -102,6 +102,19 @@ struct Grammar {
 }
 
 impl Grammar {
+    /// Defines `<name>`, or `<name_2>`, `<name_3>`... when something else has the name; returns the symbol. The names of
+    /// the message types are taken from the start, so what is derived from one type never replaces another.
+    fn define_new(&mut self, name: &str, alternatives: impl FnOnce() -> Vec<Vec<String>>) -> String {
+        let mut symbol = format!("<{name}>");
+        let mut n = 2;
+        while !self.names.insert(symbol.clone()) {
+            symbol = format!("<{name}_{n}>");
+            n += 1;
+        }
+        self.rules.push((symbol.clone(), alternatives()));
+        symbol
+    }
+
     /// Define `<name>` se ainda não existe; devolve o símbolo.
     fn define(&mut self, name: &str, alternatives: impl FnOnce() -> Vec<Vec<String>>) -> String {
         let symbol = format!("<{name}>");
@@ -252,7 +265,10 @@ pub fn generate_fuzz(spec: &Spec, options: &FuzzOptions) -> Result<Emitted, Fuzz
     let mut builder = Builder {
         spec,
         options,
-        grammar: Grammar::default(),
+        grammar: Grammar {
+            rules: Vec::new(),
+            names: all.iter().map(|layout| format!("<{}>", layout.ident)).collect(),
+        },
         rules_kept: 0,
     };
     let mut fixups: BTreeMap<String, Vec<Fixup>> = BTreeMap::new();
@@ -323,7 +339,8 @@ impl<'a> Builder<'a> {
         self.steps(layout, &layout.steps, &mut symbols, &mut fixups);
         self.rules_kept += layout.omitted.len();
         fixups.sort_by_key(|fixup| fixup.order);
-        let symbol = self.grammar.define(&layout.ident, || vec![symbols]);
+        let symbol = format!("<{}>", layout.ident);
+        self.grammar.rules.push((symbol.clone(), vec![symbols]));
         (symbol, fixups)
     }
 
@@ -376,13 +393,13 @@ impl<'a> Builder<'a> {
                 let name = format!("{}_{}", layout.ident, step.name);
                 let symbol = self
                     .grammar
-                    .define(&name, || values.iter().map(|value| literal(value)).collect());
+                    .define_new(&name, || values.iter().map(|value| literal(value)).collect());
                 out.push(symbol);
             }
             (Kind::Number, SemanticClass::Enumeration { values }) => {
                 let name = format!("{}_{}", layout.ident, step.name);
                 let byte = self.grammar.byte();
-                let symbol = self.grammar.define(&name, || {
+                let symbol = self.grammar.define_new(&name, || {
                     let repeats = (ENUMERATION_LITERAL_SHARE / values.len().max(1)).max(1);
                     let mut alternatives = Vec::new();
                     for value in values {
@@ -544,14 +561,14 @@ impl<'a> Builder<'a> {
             StructureShape::Records { count_field, record } => {
                 let width = record.iter().map(|field| field.offset + field.width).max().unwrap_or(0);
                 let name = format!("{}_record", layout.ident);
-                let record_symbol = self.grammar.define(&name, || vec![Vec::new()]);
+                let record_symbol = self.grammar.define_new(&name, || vec![Vec::new()]);
                 let mut symbols = Vec::new();
                 for field in record {
                     self.record_field(field, &mut symbols);
                 }
                 self.replace(&record_symbol, vec![symbols]);
                 let list_name = format!("{}_records", layout.ident);
-                let list = self.grammar.define(&list_name, || {
+                let list = self.grammar.define_new(&list_name, || {
                     (0..=MAX_RECORDS).map(|n| vec![record_symbol.clone(); n]).collect()
                 });
                 out.push(list);
@@ -600,7 +617,7 @@ impl<'a> Builder<'a> {
         }
         let documents = json_documents(body.schema.json_fields());
         let name = format!("{}_body", layout.ident);
-        let symbol = self.grammar.define(&name, || {
+        let symbol = self.grammar.define_new(&name, || {
             documents.iter().map(|document| literal(document.as_bytes())).collect()
         });
         out.push(symbol);

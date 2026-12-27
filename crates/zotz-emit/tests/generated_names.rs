@@ -45,6 +45,18 @@ fn spec() -> String {
                 ],
             })
         })
+        .chain(IDS.iter().enumerate().map(|(index, id)| {
+            // A type of request gets a method when something answers it.
+            json!({
+                "id": format!("reply {index}"), "direction": "device_to_client", "role": "response",
+                "opcode": {"offset": 0, "width": 1, "endianness": "big", "value": index},
+                "responds_to": id,
+                "fields": [{
+                    "name": "op", "offset": 0, "width": 1, "endianness": "big",
+                    "class": "constant", "value": format!("{index:02x}"), "confidence": 0.9, "evidence": [0],
+                }],
+            })
+        }))
         .collect();
     json!({
         "schema_version": 1,
@@ -133,4 +145,89 @@ fn the_fuzzing_grammar_defines_every_symbol_once() {
     let parsed: Value = serde_json::from_str(grammar).expect("JSON");
     let message = parsed["<message>"].as_array().expect("<message> has alternatives");
     assert_eq!(message.len(), IDS.len(), "every type is a message\n{grammar}");
+}
+
+/// `ask` and `read` derive names (`ask_body` from the measured bytes, `read_reply` from the field) that other types have.
+fn derived() -> Spec {
+    let field = |name: &str, offset: usize, extra: Value| {
+        let mut field = json!({
+            "name": name, "offset": offset, "width": 1, "endianness": "big", "confidence": 0.9, "evidence": [0],
+        });
+        let object = field.as_object_mut().expect("an object");
+        object.extend(extra.as_object().expect("an object").clone());
+        field
+    };
+    let size = json!({"kind": "size", "span": "after_field", "scale": 1, "delta": 0});
+    let choice = json!({"class": "enumeration", "values": [1, 2]});
+    let unknown = json!({"class": "unknown"});
+    let fields = [
+        (
+            "ask",
+            vec![
+                field("len", 1, json!({"class": "size", "rule": size})),
+                field("tail", 2, unknown.clone()),
+            ],
+        ),
+        ("ask_body", vec![field("other", 1, unknown.clone())]),
+        (
+            "read",
+            vec![
+                field("reply", 1, choice.clone()),
+                field("reply_mode", 2, choice.clone()),
+            ],
+        ),
+        ("read_reply", vec![field("mode", 1, choice), field("last", 2, unknown)]),
+    ];
+    let messages: Vec<Value> = fields
+        .into_iter()
+        .enumerate()
+        .map(|(index, (id, fields))| {
+            let op = field("op", 0, json!({"class": "constant", "value": format!("{index:02x}")}));
+            json!({
+                "id": id, "direction": "client_to_device", "role": "request",
+                "opcode": {"offset": 0, "width": 1, "endianness": "big", "value": index},
+                "fields": std::iter::once(op).chain(fields).collect::<Vec<_>>(),
+            })
+        })
+        .collect();
+    let document = json!({
+        "schema_version": 1,
+        "protocol": {"device_role": "server", "name": "hand", "port": 7000, "transport": "tcp"},
+        "messages": messages,
+    });
+    Spec::from_json(&document.to_string()).expect("the specification loads")
+}
+
+#[test]
+fn what_one_type_derives_does_not_take_the_name_of_another() {
+    let spec = derived();
+    let files = generate_nom(&spec, &NomOptions::default()).expect("generates").files;
+    let lib = contents(&files, "src/lib.rs");
+    let functions = functions(lib, "parse_");
+    for name in ["parse_ask", "parse_ask_body", "parse_ask_body_2", "parse_read_reply"] {
+        assert!(functions.contains(name), "{name} is missing from {functions:?}");
+    }
+    let mut defined = HashSet::new();
+    for line in lib.lines() {
+        let name = ["pub struct ", "pub const "]
+            .iter()
+            .find_map(|start| line.strip_prefix(start))
+            .and_then(|rest| rest.split(['<', ':', ' ']).next());
+        if let Some(name) = name {
+            assert!(defined.insert(name), "`{name}` is defined twice\n{lib}");
+        }
+    }
+    for name in ["AskBody", "AskBodyType", "READ_REPLY_MODE_1", "READ_REPLY_MODE_1_2"] {
+        assert!(defined.contains(name), "{name} is missing from {defined:?}");
+    }
+
+    let options = FuzzOptions {
+        direction: Direction::ClientToDevice,
+        max_depth: FUZZ_DEFAULT_MAX_DEPTH,
+    };
+    let files = generate_fuzz(&spec, &options).expect("generates").files;
+    let grammar: Value = serde_json::from_str(contents(&files, "grammar.json")).expect("JSON");
+    let message = grammar["<read_reply>"].as_array().expect("the type is there");
+    assert_eq!(message.len(), 1, "the type, not the values of the field: {message:?}");
+    assert!(grammar["<read_reply_2>"].is_array(), "{grammar}");
 }
