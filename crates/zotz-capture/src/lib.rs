@@ -13,6 +13,7 @@ mod mask_detect;
 mod mask_json;
 mod mask_rules;
 mod mask_spec;
+mod mask_xml;
 mod pcap;
 mod pcap_decode;
 mod pcap_filter;
