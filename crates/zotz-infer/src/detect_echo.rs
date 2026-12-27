@@ -52,6 +52,12 @@ fn matches_all(field: &FieldSamples<'_>, source: &RequestField<'_>) -> Option<(u
     (paired == comparable || tolerated).then_some((paired, distinct.len()))
 }
 
+/// Whether a request field with `different` values out of `samples` can still pass [`matches_all`], which tolerates one
+/// tenth of the comparable pairs. Rounded up: it never drops a field that would pass.
+pub(crate) fn may_be_source(different: usize, samples: usize) -> bool {
+    different == 0 || (samples >= MIN_PAIRS_TO_TOLERATE && different <= samples / 10 + 1)
+}
+
 fn is_endpoint_column(field: &FieldSamples<'_>) -> bool {
     field.samples.iter().all(|sample| {
         let end = sample

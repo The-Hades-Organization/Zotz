@@ -251,12 +251,64 @@ impl MessageType {
         }
     }
 
-    /// Como [`MessageType::resolved`], mas só até o campo `index` (inclusive): um pedido com mais ou menos tokens
-    /// opcionais depois dele não impede achar o campo. `None` quando `index` não existe ou o trecho não comporta.
+    /// Like [`MessageType::resolved`], but only up to the field `index` (inclusive): a request with more or fewer
+    /// optional tokens after it does not hide the field. `None` when there is no such field or that part does not fit.
+    /// Reading several fields of one message costs less with [`MessageType::field_spans`].
     pub fn field_span(&self, message: &[u8], index: usize) -> Option<std::ops::Range<usize>> {
-        let resolved = self.resolved_until(message, index.checked_add(1)?)?;
-        let field = resolved.fields.get(index)?;
-        Some(field.offset..field.offset + field.width)
+        self.fields.get(index)?;
+        self.spans_until(message, index + 1).get(index).cloned()
+    }
+
+    /// Where each field is in `message`, in one pass: entry `i` is what [`MessageType::field_span`] gives for field `i`.
+    /// It stops at the first field that does not fit, because the ones after it cannot be placed.
+    pub fn field_spans(&self, message: &[u8]) -> Vec<std::ops::Range<usize>> {
+        self.spans_until(message, self.fields.len())
+    }
+
+    /// The spans of the first `count` fields, without copying the type.
+    fn spans_until(&self, message: &[u8], count: usize) -> Vec<std::ops::Range<usize>> {
+        let fields = &self.fields[..count.min(self.fields.len())];
+        if !self.has_variable_fields() {
+            return fields
+                .iter()
+                .map(|field| field.offset..field.offset + field.width)
+                .collect();
+        }
+        let mut spans: Vec<std::ops::Range<usize>> = Vec::with_capacity(fields.len());
+        let mut cursor = fields.first().map_or(0, |field| field.offset);
+        let mut previous_end = cursor;
+        for field in fields {
+            cursor += field.offset.saturating_sub(previous_end);
+            previous_end = field.offset + field.width;
+            let Some(width) = self.width_in(message, field, cursor, &spans) else {
+                break;
+            };
+            spans.push(cursor..cursor + width);
+            cursor += width;
+        }
+        spans
+    }
+
+    /// The width of `field` when it starts at `cursor`; `spans` has the fields before it. `None` when it does not fit.
+    fn width_in(
+        &self,
+        message: &[u8],
+        field: &Field,
+        cursor: usize,
+        spans: &[std::ops::Range<usize>],
+    ) -> Option<usize> {
+        let rest = message.get(cursor..)?;
+        let width = if let Some(delimiter) = field.delimiter {
+            rest.iter().position(|byte| *byte == delimiter).unwrap_or(rest.len())
+        } else if let Some(source) = field.width_from {
+            // The field it names comes before, so it already has a place in this message.
+            let bytes = message.get(spans.get(source)?.clone())?;
+            usize::try_from(self.fields[source].unsigned(bytes)?).ok()?
+        } else {
+            field.width
+        };
+        // A variable field can be empty (the parameter is absent); a fixed one never has width zero.
+        ((width > 0 || field.is_variable()) && width <= rest.len()).then_some(width)
     }
 
     /// Resolve os `count` primeiros campos; os demais ficam como na referência. Para quem só precisa do começo: uma
@@ -266,29 +318,14 @@ impl MessageType {
         if !self.has_variable_fields() {
             return Some(resolved);
         }
-        let mut cursor = self.fields.first().map_or(0, |field| field.offset);
-        let mut previous_end = cursor;
-        for (index, original) in self.fields.iter().enumerate().take(count) {
-            cursor += original.offset.saturating_sub(previous_end);
-            previous_end = original.offset + original.width;
-            let rest = message.get(cursor..)?;
-            let width = if let Some(delimiter) = original.delimiter {
-                rest.iter().position(|byte| *byte == delimiter).unwrap_or(rest.len())
-            } else if let Some(source) = original.width_from {
-                // O campo citado vem antes, então já está resolvido para esta mensagem.
-                let source = resolved.fields[..index].get(source)?;
-                let bytes = message.get(source.offset..source.offset + source.width)?;
-                usize::try_from(source.unsigned(bytes)?).ok()?
-            } else {
-                original.width
-            };
-            // Um campo variável pode vir vazio (o parâmetro ausente); o campo fixo nunca tem largura zero.
-            if (width == 0 && !original.is_variable()) || width > rest.len() {
-                return None;
-            }
-            resolved.fields[index].offset = cursor;
-            resolved.fields[index].width = width;
-            cursor += width;
+        let count = count.min(self.fields.len());
+        let spans = self.spans_until(message, count);
+        if spans.len() < count {
+            return None;
+        }
+        for (field, span) in resolved.fields.iter_mut().zip(spans) {
+            field.offset = span.start;
+            field.width = span.len();
         }
         Some(resolved)
     }
@@ -431,6 +468,17 @@ mod resolved_tests {
         assert_eq!(spans(b"\x00\x05abID"), None);
         assert_eq!(spans(b"\x00"), None);
         assert_eq!(ty.field_span(b"\x00\x01aID", 2), Some(3..5));
+    }
+
+    #[test]
+    fn the_spans_of_a_message_stop_at_the_first_field_that_does_not_fit() {
+        let ty = message_type(vec![field(0, 3, Some(0)), field(3, 1, None), field(4, 2, None)]);
+        assert_eq!(ty.field_spans(b"abcde\x00zz"), [0..5, 5..6, 6..8]);
+        assert_eq!(ty.field_spans(b"abc\x00z"), [0..3, 3..4]);
+        for index in 0..4 {
+            let span = ty.field_spans(b"abc\x00z").get(index).cloned();
+            assert_eq!(ty.field_span(b"abc\x00z", index), span);
+        }
     }
 
     #[test]
