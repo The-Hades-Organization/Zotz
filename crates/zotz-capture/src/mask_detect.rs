@@ -176,7 +176,11 @@ fn find_key_values(data: &[u8], keys: &[&str], prefixes: &Prefixes<'_>, kind: Se
                     continue;
                 }
                 if let Some(span) = value_after_key(data, index, index + length, kind) {
-                    index = span.end.max(index + length);
+                    index = if is_key(&data[span.start..span.end], keys) {
+                        span.start
+                    } else {
+                        span.end.max(index + length)
+                    };
                     spans.push(span);
                     spans.extend(quoted_after(data, &span));
                     continue;
@@ -187,6 +191,16 @@ fn find_key_values(data: &[u8], keys: &[&str], prefixes: &Prefixes<'_>, kind: Se
         }
         index += 1;
     }
+}
+
+/// Whether a value is only a key, with or without its separator: the `user:` of `httpAuth: user: bob`, whose value is
+/// still to come. The scan goes on at that key, which is never read twice as a value.
+fn is_key(value: &[u8], keys: &[&str]) -> bool {
+    let name = value
+        .strip_suffix(b":")
+        .or_else(|| value.strip_suffix(b"="))
+        .unwrap_or(value);
+    keys.iter().any(|key| name.eq_ignore_ascii_case(key.as_bytes()))
 }
 
 /// The quoted text of `key: name="value"`, where the unquoted value (`name=`) ends at the quote. The scan does not jump
@@ -491,6 +505,9 @@ mod tests {
         let values = |text: &str| found(text).into_iter().map(|(value, _)| value).collect::<Vec<_>>();
         assert_eq!(values(r#"digestAuth=username="operator""#), ["username=", "operator"]);
         assert_eq!(values(r#"httpAuth: user="bob""#), ["user=", "bob"]);
+        assert_eq!(values("httpAuth: user: bob"), ["user:", "bob"]);
+        assert_eq!(values(r#"digestAuth: username = "operator""#), ["username", "operator"]);
+        assert_eq!(values("X-Auth: user"), ["user"]);
         assert_eq!(values(r#"x="token=YWJj=""#), ["YWJj="]);
         let next = r#"x="token=YWJj=" password="abc""#;
         assert_eq!(values(next), ["YWJj=", " password=", "abc"]);
