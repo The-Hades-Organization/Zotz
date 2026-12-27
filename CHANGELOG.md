@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [1.0.0-rc.3] - 2026-12-27
 
-Third release candidate of 1.0. It has the same code as [0.6.3](https://github.com/The-Hades-Organization/Zotz/releases/tag/v0.6.3), whose notes say what changed since 1.0.0-rc.2. If you use 1.0.0-rc.1 or 1.0.0-rc.2, move to this one.
+Third release candidate of 1.0. It has the same code as [0.6.3](https://github.com/The-Hades-Organization/Zotz/releases/tag/v0.6.3), whose notes say what changed since 1.0.0-rc.2. If you use 1.0.0-rc.1 or 1.0.0-rc.2, move to this one. 1.0.0-rc.1 also has the security problems that [0.6.2](https://github.com/The-Hades-Organization/Zotz/releases/tag/v0.6.2) corrected.
 
 The latest stable version is 0.6.3, and it is the one the README installs. To use the candidate, download the binary and `SHA256SUMS` from this release, and use `v1.0.0-rc.3` as the tag of generated simulators (`--zotz-rev`). A generated simulator gets the fixes only when you build it again.
 
