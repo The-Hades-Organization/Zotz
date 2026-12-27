@@ -14,11 +14,11 @@ members = [
 exclude = ["gui"]
 
 [workspace.package]
-version = "1.0.0-rc.3"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.88"
-# The first publication on crates.io is 1.0.0, by the owner: see docs/releasing.md. CI already packages the crates.
-publish = false
+# Only the owner publishes on crates.io, by hand: see docs/releasing.md. CI only tries it, without a token.
+publish = true
 repository = "https://github.com/The-Hades-Organization/Zotz"
 authors = ["Hadson Ramalho"]
 license = "MIT"
@@ -26,13 +26,13 @@ keywords = ["reverse-engineering", "protocol", "pcap", "simulator", "wireshark"]
 
 [workspace.dependencies]
 # A versão acompanha a de `[workspace.package]`: sem ela o crate não pode ser empacotado.
-zotz-capture = { path = "crates/zotz-capture", version = "1.0.0-rc.3" }
-zotz-infer = { path = "crates/zotz-infer", version = "1.0.0-rc.3" }
-zotz-spec = { path = "crates/zotz-spec", version = "1.0.0-rc.3" }
-zotz-sim = { path = "crates/zotz-sim", version = "1.0.0-rc.3" }
-zotz-emit = { path = "crates/zotz-emit", version = "1.0.0-rc.3" }
-zotz-review = { path = "crates/zotz-review", version = "1.0.0-rc.3" }
-zotz-sims = { path = "crates/zotz-sims", version = "1.0.0-rc.3" }
+zotz-capture = { path = "crates/zotz-capture", version = "1.0.0" }
+zotz-infer = { path = "crates/zotz-infer", version = "1.0.0" }
+zotz-spec = { path = "crates/zotz-spec", version = "1.0.0" }
+zotz-sim = { path = "crates/zotz-sim", version = "1.0.0" }
+zotz-emit = { path = "crates/zotz-emit", version = "1.0.0" }
+zotz-review = { path = "crates/zotz-review", version = "1.0.0" }
+zotz-sims = { path = "crates/zotz-sims", version = "1.0.0" }
 ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }

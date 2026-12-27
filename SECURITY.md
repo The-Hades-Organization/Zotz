@@ -2,6 +2,15 @@
 
 **English** · [Português (Brasil)](#política-de-segurança)
 
+## Supported versions
+
+| Version | Security fixes |
+|---|---|
+| The latest release of 1.x | Yes |
+| 0.6 and older, and the release candidates | No: move to 1.x with the [upgrade guide](docs/upgrading.md) |
+
+A generated simulator has the engine of the version that built it. Build it again to get a fix.
+
 ## Reporting a vulnerability
 
 Report privately through GitHub's security advisories for this repository, not through a public issue. Include the version or commit, what you did and what happened.
@@ -33,6 +42,7 @@ Zotz observes and imitates devices. Use it only on traffic and equipment you are
 
 # Política de segurança
 
+- **Versões com suporte:** só a última versão da 1.x recebe correções de segurança. Da 0.6, das anteriores e das candidatas, passe para a 1.x com o [guia de atualização](docs/upgrading.md). Um simulador gerado só recebe a correção quando é compilado de novo.
 - **Vulnerabilidade:** reporte em privado pelos security advisories do GitHub deste repositório, nunca por issue pública.
 - **No escopo:** captura ou mensagem malformada que derruba o Zotz ou o faz alocar sem limite; `relay` e `simulate` derrubáveis por um par na rede ou que mandam tráfego para outro host além do alvo declarado; modo ativo rodando sem a flag ou contra alvo não declarado; máscara de campos sensíveis que vaza credenciais ou seriais; arquivo recebido de outra pessoa (manifesto, especificação, pasta de simuladores) que executa um programa ou manda sequências ao terminal sem o comando ter pedido; simulador que assume uma identidade vista na captura sem a flag.
 - **Fora do escopo:** o que o alvo faz com o tráfego que o Zotz repassa ou repete; tráfego cifrado que o Zotz não lê.

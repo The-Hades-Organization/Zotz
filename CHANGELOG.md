@@ -4,6 +4,25 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-27
+
+First stable version. It has the same code as [0.6.3](https://github.com/The-Hades-Organization/Zotz/releases/tag/v0.6.3) and [1.0.0-rc.3](https://github.com/The-Hades-Organization/Zotz/releases/tag/v1.0.0-rc.3): if you use one of them, only the version number changes.
+
+From now on, the specification file, the command line and the hooks change incompatibly only in a new major version, or when a security fix leaves no other way. [stability.md](https://github.com/The-Hades-Organization/Zotz/blob/v1.0.0/docs/stability.md) says exactly what is covered, and what is not: what Zotz infers, the answers of the simulator, the other files and the Rust API can change in any release.
+
+### Upgrading
+
+Nothing has to be converted. The [upgrade guide](https://github.com/The-Hades-Organization/Zotz/blob/v1.0.0/docs/upgrading.md) says what to do from each version, and how to go back. If you masked files with 0.6.2, 1.0.0-rc.2 or older, look at them again: newer versions find more forms. If you come from 0.6.1, 1.0.0-rc.1 or older, read the security fixes of [0.6.2](https://github.com/The-Hades-Organization/Zotz/releases/tag/v0.6.2) too. Only 1.x gets security fixes now ([SECURITY.md](https://github.com/The-Hades-Organization/Zotz/blob/v1.0.0/SECURITY.md)).
+
+### Known limits
+
+- **There was no period of use between the candidates and this version.** It rests on the tests, the corpus and a security audit of 1.0.0-rc.1 that the project made itself, with its own tool. That audit was not independent, and it left out, among other things, the dependencies, `zotz capture` and the desktop interface while running. Its findings were corrected in 0.6.2 and 0.6.3, except for the forms of `mask` below. Most of the corpus is synthetic, and it does not say how Zotz does with your protocol: measure it with `zotz fidelity`.
+- **Fidelity is low for some protocols.** The [measured results](https://github.com/The-Hades-Organization/Zotz/blob/v1.0.0/docs/fidelity.md#measured-on-the-corpus) list every capture, and [issue 116](https://github.com/The-Hades-Organization/Zotz/issues/116) follows the low figures.
+- **`mask` does not find every secret.** It goes by the name of the key. Among others, it misses `password|abc`, `<Password><v>abc</v></Password>`, a secret under a name it does not know, a value split between two UDP datagrams, and some XML that was cut in the middle. Look for the values you know in the masked file before you share it. [Check the file before you share it](https://github.com/The-Hades-Organization/Zotz/blob/v1.0.0/docs/sanitizing.md#check-the-file-before-you-share-it) says what needs a rule of your own.
+- **Not tried in use, only read and compiled:** `zotz capture`, which is not in the released binary. The desktop interface has tests, but nobody opened files made to attack it: that part was only read. Generated simulators were compiled and run, but not with such files.
+- CI only tests Linux.
+- The crates are not on crates.io. Install the binary or build from the repository, as the [README](https://github.com/The-Hades-Organization/Zotz/blob/v1.0.0/README.md#install) says.
+
 ## [1.0.0-rc.3] - 2026-12-27
 
 Third release candidate of 1.0. It has the same code as [0.6.3](https://github.com/The-Hades-Organization/Zotz/releases/tag/v0.6.3), whose notes say what changed since 1.0.0-rc.2. If you use 1.0.0-rc.1 or 1.0.0-rc.2, move to this one. 1.0.0-rc.1 also has the security problems that [0.6.2](https://github.com/The-Hades-Organization/Zotz/releases/tag/v0.6.2) corrected.

@@ -77,9 +77,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.88
       - uses: Swatinem/rust-cache@v2
       - run: cargo check --workspace
+      # `zotz capture` is not in the released binary and no test opens an interface: this only compiles it.
+      - run: sudo apt-get update && sudo apt-get install -y libpcap-dev
+      - run: cargo check -p zotz --features live
 
-  # The crates go to crates.io with 1.0. This builds each one from its package, in the order of the dependencies, and
-  # publishes nothing.
+  # The owner publishes the crates on crates.io by hand. This builds each one from its package, in the order of the
+  # dependencies, and publishes nothing: the job has no token.
   package:
     runs-on: ubuntu-latest
     steps:
@@ -91,11 +94,7 @@ jobs:
       - name: Package and build every crate
         run: |
           rm -rf target/package
-          # Cargo does not let a crate with `publish = false` satisfy the others while it packages them. The change stays
-          # in this checkout, `cargo package` uploads nothing, and the job has no token.
-          sed -i 's/^publish = false$/publish = true/' Cargo.toml
-          grep -q '^publish = true$' Cargo.toml
-          cargo package --workspace --locked --allow-dirty
+          cargo package --workspace --locked
       - name: Every package has the licence and the readme, and fits
         run: |
           count=0
@@ -110,6 +109,8 @@ jobs:
             count=$((count + 1))
           done
           test "$count" -eq "$(ls -d crates/*/ | wc -l)"
+      - name: Try the publication
+        run: cargo publish --workspace --locked --dry-run
 
   audit:
     runs-on: ubuntu-latest
