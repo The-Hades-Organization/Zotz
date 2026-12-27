@@ -13,6 +13,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
+use zotz_spec::text::for_terminal;
 
 use super::{Counts, DecryptError, Method, Summary};
 use crate::{Content, Direction};
@@ -129,7 +130,7 @@ fn read_line(reader: &mut impl BufRead) -> Line {
 
 impl PluginDecryptor {
     pub fn start(config: PluginConfig) -> Result<Self, DecryptError> {
-        let shown = config.path.display().to_string();
+        let shown = one_line(&config.path.display().to_string());
         // Todo programa de plugin é executado com os privilégios do usuário, venha da linha de comando ou do manifesto.
         eprintln!("decrypt plugin: running {shown}");
         let mut child = Command::new(&config.path)
@@ -169,8 +170,7 @@ impl PluginDecryptor {
             readers.push(std::thread::spawn(move || {
                 for line in BufReader::new(stderr).lines().map_while(Result::ok) {
                     // Sem controle de terminal vindo do plugin, como na mensagem de erro.
-                    let clean: String = line.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
-                    eprintln!("plugin: {clean}");
+                    eprintln!("plugin: {}", for_terminal(&line));
                 }
             }));
         }

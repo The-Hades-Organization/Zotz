@@ -1,7 +1,10 @@
 //! Liga a decifração (`zotz-capture`) à linha de comando: monta o decifrador a partir do perfil, imprime o
 //! resumo e os avisos no stderr e devolve o registro que vai para `protocol.decryption`.
 
+use std::path::Path;
+
 use zotz_capture::{DecryptMethod, DecryptSummary, Decryptor, PluginConfig};
+use zotz_spec::text::shell_line;
 use zotz_spec::{Decryption, DecryptionMethod};
 
 use super::error::CliError;
@@ -11,21 +14,38 @@ use super::profile::DecryptionSource;
 pub fn start(source: &DecryptionSource) -> Result<Decryptor, CliError> {
     match source {
         DecryptionSource::TlsKeylog(path) => start_tls(path),
-        DecryptionSource::Plugin { path, args, timeout } => {
-            Decryptor::plugin(PluginConfig::new(path.clone(), args.clone(), *timeout))
-                .map_err(|err| CliError::failure(err.to_string()))
-        }
+        DecryptionSource::Plugin {
+            path,
+            args,
+            allowed: false,
+            ..
+        } => Err(refuse_plugin(path, args)),
+        DecryptionSource::Plugin {
+            path, args, timeout, ..
+        } => Decryptor::plugin(PluginConfig::new(path.clone(), args.clone(), *timeout))
+            .map_err(|err| CliError::failure(err.to_string())),
     }
 }
 
+/// The manifest can come from someone else, and the program would have the rights of whoever runs Zotz.
+fn refuse_plugin(path: &Path, args: &[String]) -> CliError {
+    let program = path.to_string_lossy();
+    let command = shell_line(std::iter::once(&*program).chain(args.iter().map(String::as_str)));
+    CliError::usage(format!(
+        "the manifest asks to run a program to decrypt the capture, and nothing was run. The command is:\n\n  \
+         {command}\n\nIt would run with your user's rights. If you trust the manifest and this command, run again with \
+         --allow-manifest-plugin"
+    ))
+}
+
 #[cfg(feature = "tls")]
-fn start_tls(path: &std::path::Path) -> Result<Decryptor, CliError> {
+fn start_tls(path: &Path) -> Result<Decryptor, CliError> {
     let keylog = zotz_capture::KeyLog::from_path(path).map_err(|err| CliError::failure(err.to_string()))?;
     Ok(Decryptor::tls(keylog))
 }
 
 #[cfg(not(feature = "tls"))]
-fn start_tls(_path: &std::path::Path) -> Result<Decryptor, CliError> {
+fn start_tls(_path: &Path) -> Result<Decryptor, CliError> {
     Err(CliError::failure("this build has no TLS support (feature tls)"))
 }
 

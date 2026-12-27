@@ -31,3 +31,4 @@ pub use error::SimsError;
 pub use options::{OptionKind, OptionSpec};
 pub use paths::Paths;
 pub use run::{RunConfig, RunRecord};
+pub use zotz_spec::text::shell_word;

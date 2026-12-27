@@ -4,6 +4,8 @@
 
 use zotz_spec::SensitiveKind;
 
+use crate::mask_json::find_json_containers;
+use crate::mask_text::find_text_forms;
 use crate::mask_xml::{Prefixes, find_xml_values};
 
 /// Trecho de bytes que contém um valor sensível.
@@ -16,7 +18,7 @@ pub struct Span {
 
 /// Chaves cujo valor é credencial. A comparação ignora maiúsculas e exige que a chave não seja o fim de uma palavra
 /// maior (`monkey` não vale, `new_password` e `X-Api-Key` valem).
-const CREDENTIAL_KEYS: &[&str] = &[
+pub(crate) const CREDENTIAL_KEYS: &[&str] = &[
     "username",
     "user",
     "login",
@@ -36,7 +38,7 @@ const CREDENTIAL_KEYS: &[&str] = &[
 ];
 
 /// Chaves cujo valor identifica o dispositivo.
-const SERIAL_KEYS: &[&str] = &[
+pub(crate) const SERIAL_KEYS: &[&str] = &[
     "serialnumber",
     "serial_number",
     "serial-number",
@@ -48,10 +50,24 @@ const SERIAL_KEYS: &[&str] = &[
     "sn",
 ];
 
+/// The credential keys that name nothing but a secret. The others (`user`, `key`, `auth`) also name things that are not.
+const SECRET_KEYS: &[&str] = &[
+    "passphrase",
+    "passwd",
+    "password",
+    "pass",
+    "pwd",
+    "token",
+    "apikey",
+    "api_key",
+    "api-key",
+    "secret",
+];
+
 /// Cabeçalhos cujo valor inteiro é credencial (depois do esquema, quando há).
-const AUTH_HEADERS: &[&str] = &["proxy-authorization", "authorization", "x-auth-token"];
+pub(crate) const AUTH_HEADERS: &[&str] = &["proxy-authorization", "authorization", "x-auth-token"];
 /// Cabeçalhos de cookie: cada `nome=valor` tem o valor mascarado.
-const COOKIE_HEADERS: &[&str] = &["set-cookie", "cookie"];
+pub(crate) const COOKIE_HEADERS: &[&str] = &["set-cookie", "cookie"];
 
 /// Valores literais de JSON que não são segredo.
 const JSON_LITERALS: &[&str] = &["null", "true", "false"];
@@ -69,9 +85,29 @@ pub fn find_sensitive(data: &[u8]) -> Vec<Span> {
     find_auth_headers(data, &mut spans);
     find_key_values(data, SERIAL_KEYS, &prefixes, SensitiveKind::Serial, &mut spans);
     find_xml_values(data, &mut spans);
+    find_json_containers(data, &mut spans);
+    find_text_forms(data, &prefixes, &mut spans);
     find_macs(data, &mut spans);
     find_ipv4(data, &mut spans);
     resolve_overlaps(spans)
+}
+
+/// Whether a known key, or a name that ends with one, is in [`SECRET_KEYS`]; a number at the end does not count.
+pub(crate) fn is_secret_key(name: &[u8]) -> bool {
+    let number = name.iter().rev().take_while(|byte| byte.is_ascii_digit()).count();
+    let name = &name[..name.len() - number];
+    SECRET_KEYS.iter().any(|key| {
+        name.len()
+            .checked_sub(key.len())
+            .is_some_and(|at| name[at..].eq_ignore_ascii_case(key.as_bytes()))
+    })
+}
+
+/// `null`, `true` and `false` are not secrets when nothing quotes them.
+pub(crate) fn is_json_literal(value: &[u8]) -> bool {
+    JSON_LITERALS
+        .iter()
+        .any(|word| value.eq_ignore_ascii_case(word.as_bytes()))
 }
 
 /// Classe do valor quando `key` (uma palavra como `user` ou `X-Api-Key`, sem `:`/`=`) é uma chave conhecida: a palavra
@@ -95,6 +131,13 @@ pub fn key_kind(key: &[u8]) -> Option<SensitiveKind> {
 
 /// Classe de um valor isolado que se reconhece pelo conteúdo (MAC ou IPv4), sem precisar de chave.
 pub fn value_kind(value: &[u8]) -> Option<SensitiveKind> {
+    // Most values have neither, and the other detectors only say which of them is part of a credential.
+    let mut spans = Vec::new();
+    find_macs(value, &mut spans);
+    find_ipv4(value, &mut spans);
+    if spans.is_empty() {
+        return None;
+    }
     find_sensitive(value)
         .into_iter()
         .map(|span| span.kind)
@@ -131,7 +174,7 @@ fn resolve_overlaps(mut spans: Vec<Span>) -> Vec<Span> {
     kept
 }
 
-fn is_word(byte: u8) -> bool {
+pub(crate) fn is_word(byte: u8) -> bool {
     byte.is_ascii_alphanumeric()
 }
 
@@ -139,7 +182,7 @@ fn is_line_start(data: &[u8], index: usize) -> bool {
     index == 0 || data[index - 1] == b'\n'
 }
 
-fn starts_with_ignore_case(data: &[u8], index: usize, word: &str) -> bool {
+pub(crate) fn starts_with_ignore_case(data: &[u8], index: usize, word: &str) -> bool {
     data.get(index..index + word.len())
         .is_some_and(|candidate| candidate.eq_ignore_ascii_case(word.as_bytes()))
 }
@@ -194,7 +237,7 @@ fn find_key_values(data: &[u8], keys: &[&str], prefixes: &Prefixes<'_>, kind: Se
 
 /// Where a key ends the value, with or without its separator: the `user:` of `httpAuth: user: bob`, the `password:` of
 /// `auth: new_password: abc`. The value of that key is still to come, so the scan goes on at it.
-fn key_at_end(value: &[u8], keys: &[&str]) -> Option<usize> {
+pub(crate) fn key_at_end(value: &[u8], keys: &[&str]) -> Option<usize> {
     // The value can be what is between two quoted ones (`", pwd: "`), with spaces and a quote around the separator.
     let without =
         |text: &[u8], ends: &[u8]| text.len() - usize::from(text.last().is_some_and(|byte| ends.contains(byte)));
@@ -228,7 +271,7 @@ fn quoted_after(data: &[u8], value: &Span) -> Option<Span> {
     })
 }
 
-fn skip_spaces(data: &[u8], mut index: usize) -> usize {
+pub(crate) fn skip_spaces(data: &[u8], mut index: usize) -> usize {
     while data.get(index).is_some_and(|byte| *byte == b' ' || *byte == b'\t') {
         index += 1;
     }
@@ -258,18 +301,14 @@ fn value_after_key(data: &[u8], key_start: usize, key_end: usize, kind: Sensitiv
     if bare_space && data[start..end].contains(&b'=') {
         return None;
     }
-    let literal = &data[start..end];
-    let is_json_literal = JSON_LITERALS
-        .iter()
-        .any(|word| literal.eq_ignore_ascii_case(word.as_bytes()));
-    if is_json_literal && data.get(value_start) != Some(&b'"') {
+    if is_json_literal(&data[start..end]) && data.get(value_start) != Some(&b'"') {
         return None;
     }
     Some(Span { start, end, kind })
 }
 
 /// Início e fim do valor que começa em `start`: entre aspas até a aspa de fechamento, ou até o primeiro delimitador.
-fn value_extent(data: &[u8], start: usize) -> Option<(usize, usize)> {
+pub(crate) fn value_extent(data: &[u8], start: usize) -> Option<(usize, usize)> {
     let first = *data.get(start)?;
     if first == b'"' || first == b'\'' {
         let mut end = start + 1;
@@ -594,5 +633,156 @@ mod tests {
     fn credential_wins_over_an_address_inside_it() {
         let hits = found("token=192.0.2.7");
         assert_eq!(hits, vec![("192.0.2.7".to_string(), SensitiveKind::Credential)]);
+    }
+
+    /// What is left of `text` when each value found is taken out.
+    fn left(text: &str) -> String {
+        let mut left = text.as_bytes().to_vec();
+        for span in find_sensitive(text.as_bytes()) {
+            left[span.start..span.end].fill(b'*');
+        }
+        String::from_utf8_lossy(&left).into_owned()
+    }
+
+    const SECRET: &str = "Zq7secretVal";
+
+    #[test]
+    fn a_secret_is_found_in_every_way_to_write_its_key() {
+        for form in [
+            r#"{"password": ["%"]}"#,
+            r#"{"password":["aaaa", "%"]}"#,
+            r#"{"password": {"value": "%"}}"#,
+            r#"{"password": {"plain": {"a": [1, "%"]}}}"#,
+            r#"{"tokens": 1, "userToken": [{"id": 1, "x": "%"}]}"#,
+            r#"{"auth": ["bob", "%"]}"#,
+            r#"{"key": {"id": "a", "data": "%"}}"#,
+            r#"{"user": [["a"], ["%"]]}"#,
+            r#"{"password": ["a", "%"#,
+            r#"password: ["a", "%"]"#,
+            "password=[a, %]",
+            "{'password': ['a', '%']}",
+            "{'password': '%'}",
+            r#"{"data":"{\"password\":\"%\"}"}"#,
+            r#"{"data":"{\"password\": \"a b \\\"%\"}"}"#,
+            r#"{"data":"{\n  \"password\": [\"a\", \"%\"]}"}"#,
+            r#"{"d":"{\\\"password\\\":\\\"%\\\"}"}"#,
+            r#"{"d":"{\\\"token\\\":{\\\"v\\\":\\\"%\\\"}}"}"#,
+            "{\"password\"\n:\n\"%\"}",
+            "{\"password\":\n\"%\"}",
+            r#"{"name":"password","value":"%"}"#,
+            r#"{"value": "%", "type": 1, "name": "userPassword"}"#,
+            r#"[{"name":"a","value":"b"},{"key":"token","value":["%"]}]"#,
+            r#"{"name":"Authorization","value":"Bearer %"}"#,
+            r#"{"d":"{\"name\":\"password\",\"value\":\"%\"}"}"#,
+            "password: aa bb %\r\n",
+            "X-Api-Key: a, %\r\nHost: x\r\n",
+            "password: a,%\r\n",
+            "password=a;%",
+            "password=a&%",
+            "password=aa bb %",
+            "password : %",
+            "password = a %",
+            "Password:\t%",
+            "password => %",
+            "password := %",
+            "password[0]=%",
+            "password:\r\n %",
+            "q=password%3D%",
+            "q=password%3d%&x=1",
+            "password%3A%20%",
+            "%7B%22password%22%3A%22%%22%7D",
+            "a%26password%3D%",
+            "rtsp://admin:%@10.0.0.1/",
+            "http://admin:a@%@host/x",
+            r#"{"url":"rtsp:\/\/admin:%@cam\/1"}"#,
+            "PASS aa %\r\n",
+            "LOGIN bob %\r\n",
+            "a001 LOGIN \"bob\" \"%\"\r\n",
+            r#"password="ab\"%""#,
+        ] {
+            // The secret goes in the last mark that is not the start of a percent code.
+            let codes = form.contains("%3") || form.contains("%2");
+            let at = if codes && form.contains("%%") {
+                form.find("%%").unwrap()
+            } else if codes {
+                form.rfind(|c| c == '%').unwrap()
+            } else {
+                form.find('%').unwrap()
+            };
+            let text = format!("{}{SECRET}{}", &form[..at], &form[at + 1..]);
+            assert!(!left(&text).contains(SECRET), "{text}: {}", left(&text));
+        }
+    }
+
+    #[test]
+    fn only_the_value_is_found() {
+        for (text, expected) in [
+            (
+                r#"{"password":["ab"],"mode":["fast"]}"#,
+                r#"{"password":["**"],"mode":["fast"]}"#,
+            ),
+            (
+                r#"{"token":{"value":"ab","ttl":60},"mode":{"value":"fast"}}"#,
+                r#"{"token":{"value":"**","ttl":**},"mode":{"value":"fast"}}"#,
+            ),
+            (
+                r#"{"key":{"size":2,"mode":"fast","data":"ab"}}"#,
+                r#"{"key":{"size":2,"mode":"fast","data":"**"}}"#,
+            ),
+            (r#"{"password":[true,null]}"#, r#"{"password":[true,null]}"#),
+            (
+                r#"{"name":"temperature","value":"21"},{"name":"token","value":"ab"}"#,
+                r#"{"name":"temperature","value":"21"},{"name":"token","value":"**"}"#,
+            ),
+            (
+                r#"{"d":"{\"token\":\"ab\",\"n\":1}","e":2}"#,
+                r#"{"d":"{\"token\":\"**\",\"n\":1}","e":2}"#,
+            ),
+            (
+                "password: a b, mode: fast\r\nHost: x\r\n",
+                "password: ***, mode: fast\r\nHost: x\r\n",
+            ),
+            ("password=a b mode=fast", "password=*** mode=fast"),
+            ("user=bob did something", "user=*** did something"),
+            ("GET /?password=ab HTTP/1.1", "GET /?password=** HTTP/1.1"),
+            ("password=ab&mode=fast&x=1", "password=**&mode=fast&x=1"),
+            ("password%3Dab%26mode%3Dfast", "password%3D**%26mode%3Dfast"),
+            ("password:\n  mode: fast\n", "password:\n  mode: fast\n"),
+            ("password:\nmode\n", "password:\nmode\n"),
+            ("http://host/a@b see x:y@z", "http://host/a@b see x:y@z"),
+            ("ftp://bob:ab@host/x", "ftp://***:**@host/x"),
+            (
+                "the monkey => banana, compass: north",
+                "the monkey => banana, compass: north",
+            ),
+            ("LOGIN failed for one account", "LOGIN ****** for one account"),
+        ] {
+            assert_eq!(left(text), expected);
+        }
+    }
+
+    #[test]
+    fn repeated_keys_and_open_lists_take_linear_time() {
+        for piece in [
+            "password=",
+            "password%3D",
+            "user:",
+            "\"password\":",
+            "\"password\":[",
+            "{\"password\":\"",
+            "\\\"password\\\":\\\"",
+            "{\"name\":",
+            "password: ",
+            "x://a:",
+            "{'",
+            "password[",
+            "PASS ",
+            "\\",
+        ] {
+            let text = piece.repeat(2_000_000 / piece.len());
+            let started = std::time::Instant::now();
+            find_sensitive(text.as_bytes());
+            assert!(started.elapsed().as_secs() < 30, "{piece}: {:?}", started.elapsed());
+        }
     }
 }

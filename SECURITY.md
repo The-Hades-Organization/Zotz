@@ -12,6 +12,7 @@ Report privately through GitHub's security advisories for this repository, not t
 - `relay` and `simulate` exposed on a network: a peer that can crash them, exhaust them or make them send traffic to a host other than the declared target.
 - Active modes running without the explicit flag, or against a target that was not declared.
 - Sensitive-field masking that leaks what it should hide (credentials, serials) into a specification, report or exported capture.
+- A file received from someone else (manifest, specification, folder of simulators) that runs a program or sends sequences to the terminal, without the command being told to run it.
 - A generated simulator that takes an identity seen in a capture without the explicit flag.
 
 ## What is not in scope
@@ -33,6 +34,6 @@ Zotz observes and imitates devices. Use it only on traffic and equipment you are
 # Política de segurança
 
 - **Vulnerabilidade:** reporte em privado pelos security advisories do GitHub deste repositório, nunca por issue pública.
-- **No escopo:** captura ou mensagem malformada que derruba o Zotz ou o faz alocar sem limite; `relay` e `simulate` derrubáveis por um par na rede ou que mandam tráfego para outro host além do alvo declarado; modo ativo rodando sem a flag ou contra alvo não declarado; máscara de campos sensíveis que vaza credenciais ou seriais; simulador que assume uma identidade vista na captura sem a flag.
+- **No escopo:** captura ou mensagem malformada que derruba o Zotz ou o faz alocar sem limite; `relay` e `simulate` derrubáveis por um par na rede ou que mandam tráfego para outro host além do alvo declarado; modo ativo rodando sem a flag ou contra alvo não declarado; máscara de campos sensíveis que vaza credenciais ou seriais; arquivo recebido de outra pessoa (manifesto, especificação, pasta de simuladores) que executa um programa ou manda sequências ao terminal sem o comando ter pedido; simulador que assume uma identidade vista na captura sem a flag.
 - **Fora do escopo:** o que o alvo faz com o tráfego que o Zotz repassa ou repete; tráfego cifrado que o Zotz não lê.
 - **Uso responsável:** só com autorização; produção só de forma passiva; `relay` e modos ativos só em bancada ou homologação; nunca ligar um simulador à produção com a identidade de um dispositivo real; mascarar credenciais antes de compartilhar.

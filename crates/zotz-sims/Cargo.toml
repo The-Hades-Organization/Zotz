@@ -17,6 +17,7 @@ workspace = true
 
 [dependencies]
 zotz-sim = { workspace = true, features = ["cli"] }
+zotz-spec.workspace = true
 clap.workspace = true
 serde.workspace = true
 serde_json.workspace = true

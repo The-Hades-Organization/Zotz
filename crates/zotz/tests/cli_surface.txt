@@ -9,6 +9,7 @@ zotz infer --tls-keylog
 zotz infer --decrypt-plugin
 zotz infer --decrypt-plugin-arg
 zotz infer --decrypt-plugin-timeout-ms
+zotz infer --allow-manifest-plugin
 zotz infer --name
 zotz infer --states-k
 zotz infer --label
@@ -62,6 +63,7 @@ zotz simulate --tls-keylog
 zotz simulate --decrypt-plugin
 zotz simulate --decrypt-plugin-arg
 zotz simulate --decrypt-plugin-timeout-ms
+zotz simulate --allow-manifest-plugin
 zotz diff
 zotz diff --spec
 zotz diff --a
@@ -80,6 +82,7 @@ zotz diff --tls-keylog
 zotz diff --decrypt-plugin
 zotz diff --decrypt-plugin-arg
 zotz diff --decrypt-plugin-timeout-ms
+zotz diff --allow-manifest-plugin
 zotz diff --json
 zotz diff --min-percent
 zotz diff --response-timeout-ms
@@ -94,6 +97,7 @@ zotz coverage --tls-keylog
 zotz coverage --decrypt-plugin
 zotz coverage --decrypt-plugin-arg
 zotz coverage --decrypt-plugin-timeout-ms
+zotz coverage --allow-manifest-plugin
 zotz coverage --json
 zotz coverage --min-percent
 zotz coverage --response-timeout-ms
@@ -111,6 +115,7 @@ zotz accept --tls-keylog
 zotz accept --decrypt-plugin
 zotz accept --decrypt-plugin-arg
 zotz accept --decrypt-plugin-timeout-ms
+zotz accept --allow-manifest-plugin
 zotz accept --json
 zotz accept --min-percent
 zotz accept --response-timeout-ms
@@ -136,6 +141,7 @@ zotz fidelity --tls-keylog
 zotz fidelity --decrypt-plugin
 zotz fidelity --decrypt-plugin-arg
 zotz fidelity --decrypt-plugin-timeout-ms
+zotz fidelity --allow-manifest-plugin
 zotz fidelity --json
 zotz fidelity --min-percent
 zotz fidelity --response-timeout-ms
@@ -151,6 +157,7 @@ zotz compare --tls-keylog
 zotz compare --decrypt-plugin
 zotz compare --decrypt-plugin-arg
 zotz compare --decrypt-plugin-timeout-ms
+zotz compare --allow-manifest-plugin
 zotz compare --json
 zotz compare --fail-on-change
 zotz compare -o, --output
@@ -167,6 +174,7 @@ zotz emit report --tls-keylog
 zotz emit report --decrypt-plugin
 zotz emit report --decrypt-plugin-arg
 zotz emit report --decrypt-plugin-timeout-ms
+zotz emit report --allow-manifest-plugin
 zotz emit report -o, --output
 zotz emit diagram
 zotz emit diagram --spec
@@ -191,6 +199,7 @@ zotz emit simulator --tls-keylog
 zotz emit simulator --decrypt-plugin
 zotz emit simulator --decrypt-plugin-arg
 zotz emit simulator --decrypt-plugin-timeout-ms
+zotz emit simulator --allow-manifest-plugin
 zotz emit dissector
 zotz emit dissector --spec
 zotz emit dissector --format
@@ -207,6 +216,7 @@ zotz emit dissector --tls-keylog
 zotz emit dissector --decrypt-plugin
 zotz emit dissector --decrypt-plugin-arg
 zotz emit dissector --decrypt-plugin-timeout-ms
+zotz emit dissector --allow-manifest-plugin
 zotz emit dissector -o, --output
 zotz emit fuzz
 zotz emit fuzz --spec
@@ -231,6 +241,7 @@ zotz emit nom --tls-keylog
 zotz emit nom --decrypt-plugin
 zotz emit nom --decrypt-plugin-arg
 zotz emit nom --decrypt-plugin-timeout-ms
+zotz emit nom --allow-manifest-plugin
 zotz view
 zotz view --spec
 zotz view --filter
@@ -242,6 +253,7 @@ zotz view --tls-keylog
 zotz view --decrypt-plugin
 zotz view --decrypt-plugin-arg
 zotz view --decrypt-plugin-timeout-ms
+zotz view --allow-manifest-plugin
 zotz view --plain
 zotz view --type
 zotz view --message
@@ -258,6 +270,7 @@ zotz review --tls-keylog
 zotz review --decrypt-plugin
 zotz review --decrypt-plugin-arg
 zotz review --decrypt-plugin-timeout-ms
+zotz review --allow-manifest-plugin
 zotz review -o, --output
 zotz mask
 zotz mask -o, --output

@@ -9,6 +9,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use zotz_sim::addresses::{self, Segment};
+use zotz_spec::text::shell_word;
 
 use crate::catalog::Version;
 use crate::error::SimsError;
@@ -110,6 +111,20 @@ pub struct Invocation {
     pub args: Vec<String>,
     /// As variáveis de ambiente acrescentadas.
     pub env: BTreeMap<String, String>,
+}
+
+impl Invocation {
+    /// The command line to paste in a terminal, quoted where it needs it.
+    pub fn shell_line(&self) -> String {
+        let mut words: Vec<String> = self
+            .env
+            .iter()
+            .map(|(name, value)| format!("{}={}", shell_word(name), shell_word(value)))
+            .collect();
+        words.push(shell_word(&self.program.to_string_lossy()));
+        words.extend(self.args.iter().map(|arg| shell_word(arg)));
+        words.join(" ")
+    }
 }
 
 /// Uma execução iniciada pelo gerenciador.
@@ -653,5 +668,20 @@ mod tests {
         unbuilt.prebuilt = None;
         let refused = invocation(&unbuilt, &config(1, "127.0.0.1:20000"), &common_options(), &[]).unwrap_err();
         assert!(refused.to_string().contains("build it first"));
+    }
+
+    #[test]
+    fn given_an_invocation_when_making_a_shell_line_then_only_odd_words_are_quoted() {
+        let mut env = BTreeMap::new();
+        env.insert("SENSOR_PROFILE".to_owned(), "a b".to_owned());
+        let invocation = Invocation {
+            program: PathBuf::from("/sims/sensor/bin/sensor"),
+            args: vec!["--listen".to_owned(), "127.0.0.1:20000".to_owned(), "it's".to_owned()],
+            env,
+        };
+        assert_eq!(
+            invocation.shell_line(),
+            r"SENSOR_PROFILE='a b' /sims/sensor/bin/sensor --listen 127.0.0.1:20000 'it'\''s'"
+        );
     }
 }

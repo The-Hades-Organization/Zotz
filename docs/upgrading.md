@@ -18,6 +18,8 @@ Nothing has to be converted. These files of 0.5 work as they are:
    - `mask --json` and `export --json` print only the JSON. A script that skipped the first line has to stop doing it.
    - `zotz sims config save --json` and `zotz sims config delete --json` print JSON. They printed text.
    - `--camazotz-path`, `--camazotz-git` and `--camazotz-rev` still work and print a warning. Use `--zotz-path`, `--zotz-git` and `--zotz-rev`.
+   - A manifest with `decrypt_plugin` needs `--allow-manifest-plugin` in the command, since 0.6.2. Without it the command stops with exit code 2 and shows the program that the manifest asks for. Look at that program before you add the option, above all when the manifest came from someone else. `--decrypt-plugin` works as before.
+   - A script that reads the text output finds control characters written as `\u001b`, since 0.6.2. The JSON output has the same values.
 4. **Look at simulators with several channels.** One whose ports collide now stops with an error instead of starting with some channels missing. Give each channel its own port with `--listen <channel>=<address>`. TCP channels can still share exactly the same address.
 5. **Build your generated simulators again.** The engine is compiled into each executable, so an old executable keeps the old behaviour. There are two ways:
    - **Keep the crate and change the engine.** If its `Cargo.toml` points to a tag, change `rev` in both `zotz-sim` and `zotz-spec` to the new one. If it points to a folder, update that checkout to the new tag. Then run `cargo build --release` in the crate. The new executable is in `target/release/`: the one that `emit simulator --build` left in `bin/` stays old, so replace it or delete it.

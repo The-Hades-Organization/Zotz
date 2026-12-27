@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- `--allow-manifest-plugin`: run the program that a manifest names in `decrypt_plugin`.
+
+### Changed
+
+- `decrypt_plugin` in a manifest needs `--allow-manifest-plugin`. Without it the command stops with exit code 2 and shows the command that the manifest asks for.
+- `zotz sims plan`, `options` and `config`, the MCP tools other than `sims_run` and `sims_build`, and the desktop interface before *Run* list the simulator options that this Zotz knows, without starting the executable. `zotz sims run` still checks them against the executable.
+- `zotz sims plan` prints the command line quoted for the shell.
+- Control characters in names, paths and messages are printed as `\u001b`. JSON output has the same values as before.
+- `mask` and `export --sanitize` find more ways to write a known key and its value (see [docs/sanitizing.md](docs/sanitizing.md)), and read a TCP port that is used again as another stream.
+- `infer` takes less time on messages with many fields. A text message of more than 512 tokens gets fields by position.
+
 ## [1.0.0-rc.1] - 2026-12-27
 
 Release candidate of 1.0, to be used for real before it is called stable. The specification format, the commands and the hooks are the same as in 0.6.1, and nothing has to be converted. The latest stable version is still 0.6.1, and it is the one the README installs. To use the candidate, download the binary and `SHA256SUMS` from this release, and use `v1.0.0-rc.1` as the tag of generated simulators (`--zotz-rev`).

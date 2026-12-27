@@ -78,7 +78,7 @@ Unknown keys are refused, so a typo does not go unnoticed.
 | Command | Does |
 |---|---|
 | `sims list [--json]` | packages, versions and whether each is built, prebuilt or not built yet, with its channels |
-| `sims options <version> [--json]` | every option the version accepts: the simulator's own (`--set`) and the package's (`--env`) |
+| `sims options <version> [--json]` | every option of the version: the simulator's own (`--set`) and the package's (`--env`) |
 | `sims build <version>... [--jobs N]` | `cargo build --release` in each generated crate; prints the executable |
 | `sims build <version>... --delete` | deletes each version's build (the crate's `target` folder) and prints the space freed; refused while a running fleet uses it |
 | `sims plan <version> [run flags]` | what `run` would do, without starting anything: addresses per channel, conflicts with running fleets, addresses other programs already hold, whether the range enters the ephemeral ports and a free first address to use instead, the command line and what differs from the defaults |
@@ -105,7 +105,11 @@ Options the manager sets itself are not available through `--set`: `listen`, `in
 
 ### Options follow the executable
 
-The simulator options are those of the running Zotz, filtered by what the version's executable lists in its `--help`. A version built with an older Zotz does not offer the options it does not know, and `--set` refuses them before anything starts (exit code 2) instead of the fleet failing to start. A version not built yet offers every option.
+`options`, `plan`, `config` and the forms of the interface list the options that the running Zotz knows, and do not start the version's executable. `run` does start it, so it first asks for its `--help`: an option that the executable does not have, because an older Zotz made it, is refused with exit code 2 before the fleet starts.
+
+### Folders that came from someone else
+
+Only `run` and `build` run code from the folder. `list`, `options`, `plan`, `config`, `ps` and `logs` read it. `build` compiles the crate in `src/`, and compiling can already run code (a `build.rs`), so look at the crate first. The same goes for `emit simulator --build -o DIR` when `DIR` already has a crate.
 
 ### Addresses
 

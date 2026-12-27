@@ -87,7 +87,7 @@ pub(crate) fn find_xml_values(data: &[u8], spans: &mut Vec<Span>) {
 
 /// The class of the key that the name is or ends with, as in `Password`, `new_password`, `user.password`, `AuthToken`
 /// and `Password1`.
-fn element_kind(name: &[u8]) -> Option<SensitiveKind> {
+pub(crate) fn element_kind(name: &[u8]) -> Option<SensitiveKind> {
     let number = name
         .iter()
         .rev()

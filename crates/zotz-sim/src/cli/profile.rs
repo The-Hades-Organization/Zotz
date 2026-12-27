@@ -110,6 +110,10 @@ pub struct TargetArgs {
         value_parser = clap::value_parser!(u64).range(MIN_PLUGIN_TIMEOUT_MS..=MAX_PLUGIN_TIMEOUT_MS)
     )]
     pub decrypt_plugin_timeout_ms: Option<u64>,
+    /// Run the program that the manifest names in `decrypt_plugin`. Without this option a manifest cannot run anything:
+    /// the command stops and shows what would run.
+    #[arg(long)]
+    pub allow_manifest_plugin: bool,
 }
 
 /// De onde vêm os segredos ou a cifra que decifra a captura.
@@ -125,6 +129,9 @@ pub enum DecryptionSource {
         args: Vec<String>,
         /// Maior espera por uma resposta.
         timeout: Duration,
+        /// Whether the user asked for this program: on the command line, or by accepting the one of the manifest with
+        /// `--allow-manifest-plugin`. [`decryption::start`](super::decryption::start) runs no other.
+        allowed: bool,
     },
 }
 
@@ -163,6 +170,7 @@ impl TargetArgs {
             ("--tls-keylog", self.tls_keylog.is_some()),
             ("--decrypt-plugin", self.decrypt_plugin.is_some()),
             ("--decrypt-plugin-timeout-ms", self.decrypt_plugin_timeout_ms.is_some()),
+            ("--allow-manifest-plugin", self.allow_manifest_plugin),
         ];
         match given.iter().find(|(_, present)| *present) {
             Some((flag, _)) => Err(CliError::usage(format!(
@@ -230,6 +238,9 @@ impl TargetArgs {
             };
             *timeout = Duration::from_millis(from_flag);
         }
+        if let Some(DecryptionSource::Plugin { allowed, .. }) = &mut profile.decryption {
+            *allowed |= self.allow_manifest_plugin;
+        }
         if self.filter.is_empty() {
             return Ok(profile);
         }
@@ -268,6 +279,7 @@ impl TargetArgs {
             path: path.clone(),
             args: self.decrypt_plugin_arg.clone(),
             timeout: Duration::from_millis(DEFAULT_PLUGIN_TIMEOUT_MS),
+            allowed: true,
         })
     }
 
@@ -325,6 +337,7 @@ fn decryption_of_channel(manifest_path: &Path, decryption: &ChannelDecryption) -
             },
             args: args.clone(),
             timeout: Duration::from_millis(timeout_ms.unwrap_or(DEFAULT_PLUGIN_TIMEOUT_MS)),
+            allowed: false,
         },
     }
 }
@@ -403,6 +416,35 @@ mod tests {
     #[test]
     fn given_a_timeout_in_the_manifest_when_resolving_then_it_applies() {
         assert_eq!(plugin_timeout("manifest", &[]), Duration::from_millis(750));
+    }
+
+    #[test]
+    fn a_plugin_is_allowed_by_the_command_line_and_never_by_the_manifest() {
+        let manifest = "id = \"t\"\n[[channel]]\nname = \"bus\"\nrole = \"server\"\ntransport = \"tcp\"\nport = 1\n\
+                        expected_level = \"N1\"\ndecrypt_plugin = { path = \"/bin/sh\", args = [\"-c\", \"id > x\"] }\n";
+        let source = |built_in: Option<&str>, args: &[&str]| {
+            let cli = <Cli as clap::Parser>::try_parse_from(std::iter::once(&"test").chain(args)).unwrap();
+            cli.target
+                .resolve_with(built_in, DeviceRole::Server)
+                .unwrap()
+                .decryption
+                .unwrap()
+        };
+        let refused = crate::cli::decryption::start(&source(Some(manifest), &[]))
+            .err()
+            .expect("nothing may run");
+        assert_eq!(refused.code(), crate::cli::error::EXIT_USAGE);
+        let message = refused.to_string();
+        assert!(message.contains("/bin/sh -c 'id > x'"), "{message}");
+        assert!(message.contains("--allow-manifest-plugin"), "{message}");
+
+        let is_allowed = |source: DecryptionSource| matches!(source, DecryptionSource::Plugin { allowed: true, .. });
+        assert!(is_allowed(source(Some(manifest), &["--allow-manifest-plugin"])));
+        assert!(is_allowed(source(None, &["--decrypt-plugin", "p"])));
+        assert!(!is_allowed(source(
+            Some(manifest),
+            &["--decrypt-plugin-timeout-ms", "900"]
+        )));
     }
 
     #[test]

@@ -1,0 +1,382 @@
+//! More ways to write a known key and its value in text: quoted or escaped (`\"password\": \"a\"`), with `=>` or a line
+//! break between them, percent-encoded (`password%3Da`), a value with spaces and commas on a line of its own, and the
+//! credentials of a URL (`scheme://user:password@host`).
+
+use zotz_spec::SensitiveKind;
+
+use crate::mask_detect::{
+    CREDENTIAL_KEYS, SERIAL_KEYS, Span, camel_boundary, is_json_literal, is_secret_key, is_word, key_at_end, key_kind,
+    skip_spaces, starts_with_ignore_case, value_extent,
+};
+use crate::mask_json::{backslashes, is_space, quote_at, string_end};
+use crate::mask_xml::Prefixes;
+
+/// Longest text before a key that is read to tell whether the key opens its line.
+const MAX_LINE_PREFIX: usize = 128;
+/// Longest name of the pair that ends a value with spaces.
+const MAX_NAME_BYTES: usize = 64;
+/// Longest index between a key and its separator (`password[0]=`).
+const MAX_INDEX_BYTES: usize = 16;
+
+pub(crate) fn find_text_forms(data: &[u8], prefixes: &Prefixes<'_>, spans: &mut Vec<Span>) {
+    find_url_credentials(data, spans);
+    let mut index = 0;
+    while index < data.len() {
+        let Some((length, kind)) = key_at(data, index) else {
+            index += 1;
+            continue;
+        };
+        let key = Key {
+            data,
+            start: index,
+            end: index + length,
+            kind,
+            secret: is_secret_key(&data[index..index + length]),
+        };
+        index += length;
+        if prefixes.ends_at(data, key.end) {
+            continue;
+        }
+        let value = key
+            .quoted_value()
+            .or_else(|| key.encoded_value())
+            .or_else(|| key.line_value())
+            .or_else(|| key.folded_value());
+        match value {
+            Some((start, end)) => {
+                spans.push(Span { start, end, kind });
+                // Not over a key that ends the value: its own value is still to come.
+                let last_key = key_at_end(&data[start..end], CREDENTIAL_KEYS);
+                index = last_key.map_or(end, |at| start + at).max(index);
+            }
+            None => key.command_values(spans),
+        }
+    }
+}
+
+/// The longest known key at `index`, when a word starts there.
+fn key_at(data: &[u8], index: usize) -> Option<(usize, SensitiveKind)> {
+    let encoded = index >= 3 && data[index - 3] == b'%' && data[index - 2..index].iter().all(u8::is_ascii_hexdigit);
+    let starts = data[index].is_ascii_alphabetic()
+        && (index == 0 || !is_word(data[index - 1]) || encoded || camel_boundary(data, index));
+    if !starts {
+        return None;
+    }
+    let longest = |keys: &[&str]| {
+        keys.iter()
+            .filter(|key| starts_with_ignore_case(data, index, key))
+            .map(|key| key.len())
+            .max()
+    };
+    longest(CREDENTIAL_KEYS)
+        .map(|length| (length, SensitiveKind::Credential))
+        .or_else(|| longest(SERIAL_KEYS).map(|length| (length, SensitiveKind::Serial)))
+}
+
+struct Key<'a> {
+    data: &'a [u8],
+    start: usize,
+    end: usize,
+    kind: SensitiveKind,
+    secret: bool,
+}
+
+impl Key<'_> {
+    fn value(&self, start: usize, end: usize) -> Option<(usize, usize)> {
+        (start < end).then_some((start, end))
+    }
+
+    /// `"password" : "a"`, with line breaks around the separator and with the quotes of a document inside a string.
+    fn quoted_value(&self) -> Option<(usize, usize)> {
+        let data = self.data;
+        let level = backslashes(data, self.end);
+        quote_at(data, self.end, level)?;
+        let separator = skip_blank(data, self.end + level + 1);
+        let start = skip_blank(data, after_separator(data, separator)?);
+        if let Some(quote) = quote_at(data, start, level) {
+            let start = start + level + 1;
+            let end = string_end(data, start, quote, level).unwrap_or(data.len());
+            return self.value(start, end);
+        }
+        let length = data[start..]
+            .iter()
+            .position(|byte| is_space(*byte) || *byte < b' ' || b"{}[],;&\"'\\".contains(byte))
+            .unwrap_or(data.len() - start);
+        let end = start + length;
+        self.value(start, end).filter(|_| !is_json_literal(&data[start..end]))
+    }
+
+    /// `password%3Da`, `%22password%22%3A%22a%22`.
+    fn encoded_value(&self) -> Option<(usize, usize)> {
+        let data = self.data;
+        let skip = |at: usize, codes: &[&str]| {
+            codes
+                .iter()
+                .find(|code| starts_with_ignore_case(data, at, code))
+                .map(|code| at + code.len())
+        };
+        let spaces = |mut at: usize| {
+            while let Some(next) = skip(at, &["%20", "%09", "+"]) {
+                at = next;
+            }
+            at
+        };
+        let quoted = skip(self.end, &["%22", "%27"]);
+        let separator = spaces(quoted.unwrap_or(self.end));
+        let start = match skip(separator, &["%3D", "%3A"]) {
+            Some(start) => start,
+            None if quoted.is_some() => after_separator(data, separator)?,
+            None => return None,
+        };
+        let start = spaces(start);
+        let start = skip(start, &["%22", "%27"]).unwrap_or(start);
+        let mut end = start;
+        while let Some(byte) = data.get(end)
+            && !is_space(*byte)
+            && *byte >= b' '
+            && !b"&;\"'<>".contains(byte)
+            && skip(end, &["%26", "%22", "%27", "%0D", "%0A"]).is_none()
+        {
+            end += 1;
+        }
+        self.value(start, end).filter(|_| !is_json_literal(&data[start..end]))
+    }
+
+    /// Where the value starts in `password: a`, `password = a`, `password => a` and `password[0]=a`, and whether the
+    /// separator is a colon.
+    fn plain_start(&self) -> Option<(usize, bool)> {
+        let data = self.data;
+        let mut at = self.end;
+        if data.get(at) == Some(&b'[') {
+            let length = data[at + 1..]
+                .iter()
+                .take(MAX_INDEX_BYTES)
+                .take_while(|byte| byte.is_ascii_alphanumeric())
+                .count();
+            if data.get(at + 1 + length) == Some(&b']') {
+                at += length + 2;
+            }
+        }
+        let separator = skip_spaces(data, at);
+        let start = after_separator(data, separator)?;
+        Some((skip_spaces(data, start), data[separator] == b':'))
+    }
+
+    /// A value that is not quoted, up to a delimiter; when the key opens its line, up to the end of the line or to the
+    /// next pair.
+    fn line_value(&self) -> Option<(usize, usize)> {
+        let data = self.data;
+        let (start, colon) = self.plain_start()?;
+        let (inner, end) = value_extent(data, start)?;
+        if inner != start || is_json_literal(&data[start..end]) {
+            return self.value(inner, end).filter(|_| inner != start);
+        }
+        let whole = (self.kind == SensitiveKind::Credential && self.opens_line())
+            .then(|| self.end_of_line_value(start, colon))
+            .flatten();
+        self.value(start, whole.map_or(end, |whole| whole.max(end)))
+    }
+
+    /// Whether only names come before the key on its line, each followed by a colon (`X-Api-Key:`, `httpAuth: user:`).
+    fn opens_line(&self) -> bool {
+        let before = &self.data[self.start.saturating_sub(MAX_LINE_PREFIX)..self.start];
+        let line = before
+            .iter()
+            .rposition(|byte| *byte < b' ' && *byte != b'\t')
+            .map(|at| at + 1);
+        let prefix = match line {
+            Some(at) => &before[at..],
+            None if before.len() == self.start => before,
+            None => return false,
+        };
+        let prefix = prefix.trim_ascii_start();
+        prefix.iter().enumerate().all(|(at, byte)| match byte {
+            b' ' | b'\t' => matches!(prefix[at - 1], b':' | b' ' | b'\t'),
+            b':' | b'.' | b'_' | b'-' => true,
+            _ => is_word(*byte),
+        })
+    }
+
+    fn end_of_line_value(&self, start: usize, colon: bool) -> Option<usize> {
+        let data = self.data;
+        let line = data[start..]
+            .iter()
+            .position(|byte| *byte < b' ' && *byte != b'\t')
+            .map_or(data.len(), |offset| start + offset);
+        let first_word = data[start..line]
+            .split(|byte| matches!(byte, b' ' | b'\t'))
+            .next()
+            .unwrap_or_default();
+        // `auth: user: bob`: the value of the second key is not this one's.
+        if matches!(first_word.last(), Some(b':' | b'=')) && key_at_end(first_word, CREDENTIAL_KEYS).is_some() {
+            return None;
+        }
+        let spaces = colon || self.secret;
+        let mut end = start;
+        while end < line {
+            let byte = data[end];
+            let space = matches!(byte, b' ' | b'\t');
+            if space && !spaces || !self.secret && b"\"'{}[]()".contains(&byte) {
+                break;
+            }
+            let delimiter = space || matches!(byte, b',' | b';' | b'&');
+            if end == start && names_a_key(&data[start..line]) || delimiter && pair_at(&data[end + 1..line]) {
+                break;
+            }
+            end += 1;
+        }
+        let kept = data[start..end]
+            .iter()
+            .rposition(|byte| !b" \t,;&\"'}])".contains(byte))?;
+        Some(start + kept + 1)
+    }
+
+    /// `password:` at the end of a line and the value on the next one, which starts with a space.
+    fn folded_value(&self) -> Option<(usize, usize)> {
+        let data = self.data;
+        if !self.secret || !self.opens_line() || data.get(self.end) != Some(&b':') {
+            return None;
+        }
+        let mut at = skip_spaces(data, self.end + 1);
+        at += usize::from(data.get(at) == Some(&b'\r'));
+        if data.get(at) != Some(&b'\n') {
+            return None;
+        }
+        let start = skip_spaces(data, at + 1);
+        let end = data[start..]
+            .iter()
+            .position(|byte| *byte < b' ' && *byte != b'\t')
+            .map_or(data.len(), |offset| start + offset);
+        let line = data[start..end].trim_ascii_end();
+        if start == at + 1 || pair_at(line) || line.ends_with(b":") {
+            return None;
+        }
+        self.value(start, start + line.len())
+    }
+
+    /// `PASS a b` (the password goes to the end of the line) and `LOGIN user password`, also after the tag of IMAP.
+    fn command_values(&self, spans: &mut Vec<Span>) {
+        let data = self.data;
+        let name = &data[self.start..self.end];
+        if !matches!(name, b"PASS" | b"LOGIN") || data.get(self.end) != Some(&b' ') {
+            return;
+        }
+        let before = &data[self.start.saturating_sub(MAX_LINE_PREFIX)..self.start];
+        let line = before
+            .iter()
+            .rposition(|byte| *byte < b' ')
+            .map_or(before, |at| &before[at + 1..]);
+        let tagged = line.len() > 1 && line.ends_with(b" ") && line[..line.len() - 1].iter().all(|byte| is_word(*byte));
+        if !(line.is_empty() || tagged && name == b"LOGIN") {
+            return;
+        }
+        let start = self.end + 1;
+        let end = data[start..]
+            .iter()
+            .position(|byte| *byte < b' ')
+            .map_or(data.len(), |offset| start + offset);
+        let mut add = |from: usize, to: usize| {
+            if from < to {
+                let (start, end, kind) = (from, to, self.kind);
+                spans.push(Span { start, end, kind });
+            }
+        };
+        if name == b"PASS" {
+            if !data[start..end].contains(&b'=') {
+                add(start, end);
+            }
+            return;
+        }
+        let words: Vec<&[u8]> = data[start..end].split(|byte| *byte == b' ').take(3).collect();
+        if let [user, password] = words[..]
+            && !user.contains(&b'=')
+        {
+            let quotes = |word: &[u8]| usize::from(word.len() > 1 && word.starts_with(b"\"") && word.ends_with(b"\""));
+            add(start + quotes(user), start + user.len() - quotes(user));
+            let at = start + user.len() + 1;
+            add(at + quotes(password), at + password.len() - quotes(password));
+        }
+    }
+}
+
+/// After `:`, `=`, `=>` or `:=`.
+fn after_separator(data: &[u8], at: usize) -> Option<usize> {
+    match (data.get(at)?, data.get(at + 1)) {
+        (b'=', Some(b'>')) | (b':', Some(b'=')) => Some(at + 2),
+        (b':' | b'=', _) => Some(at + 1),
+        _ => None,
+    }
+}
+
+fn skip_blank(data: &[u8], mut at: usize) -> usize {
+    while data.get(at).copied().is_some_and(is_space) {
+        at += 1;
+    }
+    at
+}
+
+/// The name at the start of `text` when a separator follows it (`mode=`, `mode: `, `"mode": `).
+fn pair_name(text: &[u8]) -> Option<&[u8]> {
+    let quoted = usize::from(text.first() == Some(&b'"'));
+    let text = &text[quoted..];
+    let length = text
+        .iter()
+        .take(MAX_NAME_BYTES)
+        .take_while(|byte| is_word(**byte) || matches!(byte, b'_' | b'-' | b'.'))
+        .count();
+    let after = &text[length..];
+    let after = &after[usize::from(quoted == 1 && after.first() == Some(&b'"'))..];
+    let separator = after.trim_ascii_start();
+    let is_pair = match separator.first() {
+        // `a b = c` is a value with spaces, unless `b` is a key.
+        Some(b'=' | b':') if separator.len() < after.len() => key_kind(&text[..length]).is_some(),
+        Some(b'=') => true,
+        // `12:30` and `a:b` are values, not pairs.
+        Some(b':') => after.get(1).is_none_or(|byte| b" \t\"'".contains(byte)),
+        _ => false,
+    };
+    (length > 0 && is_pair).then_some(&text[..length])
+}
+
+fn pair_at(text: &[u8]) -> bool {
+    pair_name(text).is_some()
+}
+
+fn names_a_key(text: &[u8]) -> bool {
+    pair_name(text).is_some_and(|name| key_kind(name).is_some())
+}
+
+/// `scheme://user:password@host`, with the slashes of a JSON string too (`:\/\/`).
+fn find_url_credentials(data: &[u8], spans: &mut Vec<Span>) {
+    let mut index = 0;
+    while index < data.len() {
+        let slashes = [&b"://"[..], br":\/\/"]
+            .into_iter()
+            .find(|slashes| data[index..].starts_with(slashes));
+        let Some(slashes) = slashes.filter(|_| index > 0 && is_word(data[index - 1])) else {
+            index += 1;
+            continue;
+        };
+        let start = index + slashes.len();
+        let end = data[start..]
+            .iter()
+            .position(|byte| *byte <= b' ' || b"/?#\"'<>\\`".contains(byte))
+            .map_or(data.len(), |offset| start + offset);
+        index = start;
+        let Some(at) = data[start..end].iter().rposition(|byte| *byte == b'@') else {
+            continue;
+        };
+        let at = start + at;
+        let colon = data[start..at]
+            .iter()
+            .position(|byte| *byte == b':')
+            .map_or(at, |offset| start + offset);
+        for (start, end) in [(start, colon), (colon + 1, at)] {
+            if start < end {
+                let kind = SensitiveKind::Credential;
+                spans.push(Span { start, end, kind });
+            }
+        }
+        index = at;
+    }
+}

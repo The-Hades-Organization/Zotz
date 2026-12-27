@@ -17,6 +17,8 @@ Any MCP client that starts a local command works. For example, in a client confi
 }
 ```
 
+Only `sims_run` and `sims_build` run code from the folder; the other tools read it.
+
 ## Methods
 
 `initialize`, `ping`, `tools/list` and `tools/call`. Notifications (messages without `id`) get no reply. An unknown method is error `-32601`; a line that is not JSON is `-32700`. A tool that fails answers normally with `isError: true` and the reason as text, so the assistant can read it and correct the call.
@@ -30,7 +32,7 @@ When the desktop interface (`gui/`) is open, `sims_build` and `sims_run` act thr
 | Tool | Arguments | Returns |
 |---|---|---|
 | `sims_list` | — | `root`, and `packages[]` with `versions[]`: `id`, `name`, `buildable`, `built`, `executable`, `channels` |
-| `sims_options` | `version` | `common[]` (the simulator's options the executable accepts: `name`, `help`, `kind` flag/value/repeated, `default`, `choices`, `simple`, `value_name`), `package[]` (from `sims.toml`), `channels` |
+| `sims_options` | `version` | `common[]` (the simulator options this Zotz knows; `sims_run` checks them against the executable: `name`, `help`, `kind` flag/value/repeated, `default`, `choices`, `simple`, `value_name`), `package[]` (from `sims.toml`), `channels` |
 | `sims_build` | `version`, `jobs`?, `interface`? | `executable` and the last 40 lines of the build output; on failure, the reason with the same lines. With the desktop interface open: `queued_in_interface` and the window's state, at once |
 | `sims_build_delete` | `version` | `deleted`, `freed_bytes`; refused while a running fleet uses the built executable |
 | `sims_plan` | `version`?, `config`?, `saved`? | `plan` (addresses per channel), `conflicts`, `ports` (`in_use[]` and `in_use_count`: addresses other programs already hold; `ephemeral`: the system's ephemeral range when the plan enters it; `suggestion`: a first address where the whole fleet is free), `changes` (against the defaults), `invocation` (null when not built) |

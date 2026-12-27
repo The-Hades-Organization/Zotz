@@ -26,6 +26,7 @@ mod sensitive;
 mod spec;
 mod states;
 mod structure;
+pub mod text;
 mod timing;
 mod tlv_key;
 

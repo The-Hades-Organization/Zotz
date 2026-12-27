@@ -298,3 +298,71 @@ fn a_recording_exports_to_a_readable_pcap() {
     assert!(messages >= 2);
     assert!(!contains(&std::fs::read(&output).unwrap(), b"hunter2xyz"));
 }
+
+/// A segment of the client that opens a connection.
+fn syn_frame(sequence: u32) -> Vec<u8> {
+    let mut frame = tcp_frame(true, sequence, b"");
+    frame[14 + 20 + 13] = 0x02;
+    frame
+}
+
+/// The payloads of the frames after sanitizing them.
+fn sanitized_payloads(name: &str, frames: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
+    let path = scratch(name);
+    let frames: Vec<SanitizedFrame> = (0..).zip(frames).map(|(at, data)| frame_of(data, at)).collect();
+    write_pcap(&path, LinkType::Ethernet, &frames).unwrap();
+    let mut masker = Masker::new(MaskRules::builtin(), 7);
+    let sanitized = sanitize_capture(&Capture::open(&path).unwrap(), &mut masker).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    sanitized
+        .frames
+        .into_iter()
+        .map(|frame| frame.data[54..].to_vec())
+        .collect()
+}
+
+const FIRST_PART: &[u8] = b"user=bob&pass";
+const SECOND_PART: &[u8] = b"word=hunter2xyz\r\n";
+
+#[test]
+fn a_port_used_again_is_another_stream() {
+    // The second connection starts far away, or over the numbers of the first one.
+    for (name, second) in [("far", 3_000_000_000u32), ("near", 995), ("wrap", u32::MAX - 4)] {
+        let payloads = sanitized_payloads(
+            &format!("reuse-{name}.pcap"),
+            vec![
+                syn_frame(1000),
+                tcp_frame(true, 1001, b"hello, this is the first connection\r\n"),
+                syn_frame(second),
+                syn_frame(second),
+                tcp_frame(true, second.wrapping_add(1), FIRST_PART),
+                tcp_frame(true, second.wrapping_add(1 + FIRST_PART.len() as u32), SECOND_PART),
+            ],
+        );
+        assert_eq!(payloads[1], b"hello, this is the first connection\r\n", "{name}");
+        assert!(
+            payloads[4].starts_with(b"user=") && payloads[4].ends_with(b"&pass"),
+            "{name}"
+        );
+        assert!(
+            payloads[5].starts_with(b"word=") && payloads[5].ends_with(b"\r\n"),
+            "{name}"
+        );
+        assert!(!contains(&payloads[5], b"hunter2xyz"), "{name}");
+    }
+}
+
+#[test]
+fn a_far_segment_does_not_split_the_rest_of_the_stream() {
+    let far = 1000 + 1_500_000_000;
+    let payloads = sanitized_payloads(
+        "far-segment.pcap",
+        vec![
+            tcp_frame(true, 1000, FIRST_PART),
+            tcp_frame(true, far, b"token=abcdef"),
+            tcp_frame(true, 1000 + FIRST_PART.len() as u32, SECOND_PART),
+        ],
+    );
+    assert!(!contains(&payloads[1], b"abcdef"));
+    assert!(payloads[2].starts_with(b"word=") && !contains(&payloads[2], b"hunter2xyz"));
+}

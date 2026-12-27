@@ -1,8 +1,11 @@
 //! As opções que todo simulador gerado aceita, lidas da própria definição da linha de comando do simulador: o que o
 //! gerenciador oferece é o que o simulador entende.
 
+use std::io::Read;
 use std::path::Path;
 use std::process::{Command as Process, Stdio};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 use clap::{ArgAction, Args, Command};
 use serde::Serialize;
@@ -12,7 +15,7 @@ use crate::catalog::Version;
 
 /// Opções que o gerenciador monta ele mesmo (endereço e número de instâncias) ou que um executável com a gravação
 /// embutida recusa (as que só servem para ler uma captura).
-const MANAGED: [&str; 12] = [
+const MANAGED: [&str; 13] = [
     "listen",
     "connect",
     "instances",
@@ -25,7 +28,13 @@ const MANAGED: [&str; 12] = [
     "decrypt-plugin",
     "decrypt-plugin-arg",
     "decrypt-plugin-timeout-ms",
+    "allow-manifest-plugin",
 ];
+
+/// How long the `--help` of a simulator may take, how much of it is read, and how often its end is checked.
+const HELP_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_HELP_BYTES: u64 = 1 << 20;
+const HELP_POLL: Duration = Duration::from_millis(5);
 
 /// Opções que aparecem no modo simples da interface.
 const SIMPLE: [&str; 6] = ["timing", "log-detail", "seed", "loose-match", "state-dir", "stats"];
@@ -111,9 +120,15 @@ pub fn common_options() -> Vec<OptionSpec> {
         .collect()
 }
 
-/// As opções comuns que a versão aceita. Um executável de uma versão antiga do Zotz não conhece as opções mais
-/// novas: as que o `--help` dele não cita ficam de fora. Sem executável, ou sem ajuda legível, valem todas.
-pub fn for_version(version: &Version) -> Vec<OptionSpec> {
+/// The common options to show for a version, without running anything: the ones this Zotz knows. An executable made by
+/// an older one may not have all of them, which only the executable can tell ([`accepted_by`]).
+pub fn for_version(_version: &Version) -> Vec<OptionSpec> {
+    common_options()
+}
+
+/// The common options that the executable of the version accepts. **It runs the executable** (`--help`), so it is only
+/// for whoever is about to start it. Without an executable, or without a help text to read, all of them.
+pub fn accepted_by(version: &Version) -> Vec<OptionSpec> {
     let common = common_options();
     match version.binary() {
         Some(binary) => supported_by(&binary, common),
@@ -122,16 +137,8 @@ pub fn for_version(version: &Version) -> Vec<OptionSpec> {
 }
 
 /// `options` menos as que o `--help` de `program` não cita.
-pub fn supported_by(program: &Path, options: Vec<OptionSpec>) -> Vec<OptionSpec> {
-    let help = Process::new(program)
-        .arg("--help")
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()
-        .filter(|output| output.status.success())
-        .and_then(|output| String::from_utf8(output.stdout).ok());
-    let Some(help) = help else {
+fn supported_by(program: &Path, options: Vec<OptionSpec>) -> Vec<OptionSpec> {
+    let Some(help) = help_of(program, HELP_TIMEOUT) else {
         return options;
     };
     let named: std::collections::HashSet<&str> = help
@@ -142,6 +149,41 @@ pub fn supported_by(program: &Path, options: Vec<OptionSpec>) -> Vec<OptionSpec>
         .into_iter()
         .filter(|option| named.contains(option.name.as_str()))
         .collect()
+}
+
+/// What `program --help` prints, up to a size and for a limited time; then the program is killed.
+fn help_of(program: &Path, timeout: Duration) -> Option<String> {
+    let mut child = Process::new(program)
+        .arg("--help")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let stdout = child.stdout.take()?;
+    let (sender, text) = mpsc::channel();
+    // On its own thread: a program that keeps the output open must not hold the caller.
+    std::thread::spawn(move || {
+        let mut help = Vec::new();
+        let read = stdout.take(MAX_HELP_BYTES).read_to_end(&mut help);
+        let _ = sender.send(read.is_ok().then_some(help));
+    });
+    let deadline = Instant::now() + timeout;
+    let help = text.recv_timeout(timeout).ok().flatten();
+    while help.is_some() && Instant::now() < deadline {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                return help
+                    .filter(|_| status.success())
+                    .and_then(|help| String::from_utf8(help).ok());
+            }
+            Ok(None) => std::thread::sleep(HELP_POLL),
+            Err(_) => break,
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    None
 }
 
 /// A opção `name`, se está em `options`.
@@ -231,6 +273,23 @@ mod tests {
         assert_eq!(kept, ["timing", "seed"]);
         let missing = supported_by(&dir.join("absent"), common_options());
         assert_eq!(missing.len(), common_options().len());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn given_an_executable_that_does_not_end_when_reading_its_help_then_it_is_killed() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("zotz-sims-slow-help-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for (name, script) in [("quiet", "exec sleep 60"), ("closed", "exec >&-; exec sleep 60")] {
+            let program = dir.join(name);
+            std::fs::write(&program, format!("#!/bin/sh\n{script}\n")).unwrap();
+            std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+            let started = Instant::now();
+            assert_eq!(help_of(&program, Duration::from_millis(300)), None, "{name}");
+            assert!(started.elapsed() < Duration::from_secs(20), "{name}");
+        }
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
