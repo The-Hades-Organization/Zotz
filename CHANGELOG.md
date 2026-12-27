@@ -4,6 +4,20 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-27
+
+Security release for whoever uses `zotz relay`. The commands, the specification format and the hooks are the same as in 0.6.0, and nothing has to be converted.
+
+### Security
+
+- `relay` ended when it could not accept a connection, and the recording stopped there. A client could cause it by opening more connections than the process has file descriptors for. With the default of 64 sessions and the usual limit of 1024 descriptors this does not happen; it does with a low limit or a high `--max-sessions`. All versions up to 0.6.0 are affected. The relay now reports the error, goes on, and accepts again when connections close. What was recorded before the error is complete.
+
+### Fixed
+
+- `relay` over UDP keeps the session when the device is away for a moment. Each datagram sent meanwhile opened another session, so one conversation was split in the recording, and datagrams waiting to be sent were lost.
+- `simulate --connect` over UDP, and generated simulators that dial over UDP, wait for a server that is away until the idle limit, instead of ending at the first refusal. They still fail if the server never comes back, and with `--no-reconnect` they end at the first refusal, as over TCP. Build a generated simulator again to get this fix.
+- The control sockets of `relay` and of the desktop interface no longer use a whole processor when a connection cannot be accepted.
+
 ## [0.6.0] - 2026-12-27
 
 This version only stabilises. The specification file, the command line and the hooks are stable from now on: [docs/stability.md](https://github.com/The-Hades-Organization/Zotz/blob/v0.6.0/docs/stability.md) says what that covers and how it can change.
