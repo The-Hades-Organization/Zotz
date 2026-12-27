@@ -284,28 +284,58 @@ fn invent(kind: SensitiveKind, original: &[u8], rng: &mut Rng) -> Vec<u8> {
 }
 
 /// Dígito vira dígito, minúscula vira minúscula, maiúscula vira maiúscula; pontuação e a letra depois de uma barra
-/// invertida (escape) ficam; byte alto vira outro byte alto.
+/// invertida (escape) ficam; byte alto vira outro byte alto. The digits of a code (`%C3`, `\u00e9`) stay hexadecimal
+/// and a number stays a number, so that what reads the text still can.
 fn invent_by_class(original: &[u8], rng: &mut Rng) -> Vec<u8> {
+    let first_digit = usize::from(original.first() == Some(&b'-'));
+    let number = original.get(first_digit).is_some_and(u8::is_ascii_digit)
+        && original
+            .iter()
+            .all(|byte| byte.is_ascii_digit() || b"+-.eE".contains(byte));
     let mut out = Vec::with_capacity(original.len());
     let mut escaped = false;
-    for byte in original {
-        let mapped = if escaped {
+    // The end of the code being read, and up to where its digits stay.
+    let (mut code_end, mut kept_end) = (0, 0);
+    for (index, byte) in original.iter().enumerate() {
+        let in_code = index < code_end;
+        let mapped = if escaped || index < kept_end {
             *byte
+        } else if number && index == first_digit && *byte != b'0' {
+            // Not a zero, which JSON does not take before other digits.
+            b'1' + rng.below(9) as u8
         } else if byte.is_ascii_digit() {
             b'0' + rng.below(10) as u8
+        } else if number {
+            *byte
         } else if byte.is_ascii_lowercase() {
-            b'a' + rng.below(26) as u8
+            b'a' + rng.below(if in_code { 6 } else { 26 }) as u8
         } else if byte.is_ascii_uppercase() {
-            b'A' + rng.below(26) as u8
+            b'A' + rng.below(if in_code { 6 } else { 26 }) as u8
         } else if *byte >= 0x80 {
             0x80 + rng.below(0x80) as u8
         } else {
             *byte
         };
+        if escaped && *byte == b'u' && is_hex_run(original, index + 1, 4) {
+            code_end = index + 5;
+            // `\ud83d` is half of a pair, and another first letter could make one.
+            kept_end = match original[index + 1] {
+                b'd' | b'D' => index + 3,
+                b'0'..=b'9' => index + 1,
+                _ => index + 2,
+            };
+        } else if *byte == b'%' && !in_code && is_hex_run(original, index + 1, 2) {
+            code_end = index + 3;
+        }
         escaped = !escaped && *byte == b'\\';
         out.push(mapped);
     }
     out
+}
+
+fn is_hex_run(data: &[u8], start: usize, length: usize) -> bool {
+    data.get(start..start + length)
+        .is_some_and(|digits| digits.iter().all(u8::is_ascii_hexdigit))
 }
 
 fn is_text_mac(bytes: &[u8]) -> bool {
@@ -482,6 +512,21 @@ mod tests {
         assert!(!out.contains("boiler"));
         assert!(out.contains('-'));
         assert_eq!(out.len(), text.len());
+    }
+
+    #[test]
+    fn codes_and_numbers_can_still_be_read() {
+        let mut masker = masker();
+        for _ in 0..20 {
+            let out = masked(&mut masker, "password=a%C3%A9b%2Fc");
+            let codes: Vec<&str> = out.split('%').skip(1).map(|code| &code[..2]).collect();
+            assert!(codes.iter().all(|code| u8::from_str_radix(code, 16).is_ok()), "{out}");
+        }
+        let text = r#"{"password":["\ud83d\ude00\u00e9\ucafex",-2.5e3,25]}"#;
+        let out = masked(&mut masker, text);
+        let read: serde_json::Value = serde_json::from_str(&out).unwrap_or_else(|err| panic!("{out}: {err}"));
+        assert_ne!(out, text);
+        assert!(read["password"][1].is_number() && read["password"][2].is_number());
     }
 
     #[test]

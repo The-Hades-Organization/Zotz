@@ -10,6 +10,7 @@ mod labels;
 mod live;
 mod mask;
 mod mask_detect;
+mod mask_encoded;
 mod mask_json;
 mod mask_nested;
 mod mask_rules;

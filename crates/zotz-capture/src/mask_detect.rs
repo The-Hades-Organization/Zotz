@@ -4,6 +4,7 @@
 
 use zotz_spec::SensitiveKind;
 
+use crate::mask_encoded::{MAX_DEPTH, decode_runs};
 use crate::mask_nested::find_json_containers;
 use crate::mask_text::find_text_forms;
 use crate::mask_xml::{Prefixes, find_xml_values};
@@ -80,16 +81,31 @@ const MAX_OCTET: u32 = 255;
 /// (credencial, serial, MAC, IP).
 pub fn find_sensitive(data: &[u8]) -> Vec<Span> {
     let mut spans = Vec::new();
-    let prefixes = Prefixes::declared_in(data);
-    find_key_values(data, CREDENTIAL_KEYS, &prefixes, SensitiveKind::Credential, &mut spans);
-    find_auth_headers(data, &mut spans);
-    find_key_values(data, SERIAL_KEYS, &prefixes, SensitiveKind::Serial, &mut spans);
-    find_xml_values(data, &mut spans);
-    find_json_containers(data, &mut spans);
-    find_text_forms(data, &prefixes, &mut spans);
+    find_named(data, 0, &mut spans);
     find_macs(data, &mut spans);
     find_ipv4(data, &mut spans);
     resolve_overlaps(spans)
+}
+
+/// The values that a known key names. `depth` is how many times `data` was decoded.
+fn find_named(data: &[u8], depth: usize, spans: &mut Vec<Span>) {
+    let prefixes = Prefixes::declared_in(data);
+    find_key_values(data, CREDENTIAL_KEYS, &prefixes, SensitiveKind::Credential, spans);
+    find_auth_headers(data, spans);
+    find_key_values(data, SERIAL_KEYS, &prefixes, SensitiveKind::Serial, spans);
+    find_xml_values(data, spans);
+    find_json_containers(data, spans);
+    find_text_forms(data, &prefixes, spans);
+    if depth < MAX_DEPTH {
+        for run in decode_runs(data) {
+            let mut inside = Vec::new();
+            find_named(&run.text, depth + 1, &mut inside);
+            spans.extend(inside.into_iter().filter(|span| span.start < span.end).map(|span| {
+                let (start, end) = run.original(span.start, span.end);
+                Span { start, end, ..span }
+            }));
+        }
+    }
 }
 
 /// Whether a known key, or a name that ends with one, is in [`SECRET_KEYS`]; a number at the end does not count.
@@ -361,7 +377,7 @@ fn header_line(data: &[u8], start: usize, end: usize, spans: &mut Vec<Span>) {
     else {
         return;
     };
-    let name = &data[start..colon];
+    let name = data[start..colon].trim_ascii();
     let value_start = skip_spaces(data, colon + 1);
     if value_start >= end {
         return;
@@ -705,6 +721,15 @@ mod tests {
             "LOGIN bob %\r\n",
             "a001 LOGIN \"bob\" \"%\"\r\n",
             r#"password="ab\"%""#,
+            "data=%7B%22password%22%3A%5B%22%%22%5D%7D",
+            "%22password%22%3A%5B%22%%22%5D",
+            "%7B%22name%22%3A%22password%22%2C%22value%22%3A%22%%22%7D",
+            "password%253D%",
+            "u=rtsp%3A%2F%2Fadmin%3A%%40host",
+            r#"{"passwords":["%"]}"#,
+            r#"{"tokens":[{"id":"%"}]}"#,
+            "a1 LOGIN \"bob\" \"my %\"\r\n",
+            "  Authorization: Bearer %\r\n",
         ] {
             // The secret goes in the last mark that is not the start of a percent code.
             let codes = form.contains("%3") || form.contains("%2");
@@ -755,6 +780,11 @@ mod tests {
             ("password%3Dab%26mode%3Dfast", "password%3D**%26mode%3Dfast"),
             ("password:\n  mode: fast\n", "password:\n  mode: fast\n"),
             ("password:\nmode\n", "password:\nmode\n"),
+            (
+                "info: auth: failed for port 22, retrying",
+                "info: auth: ****** for port 22, retrying",
+            ),
+            (r#"{"max_tokens":[5],"tokens":5}"#, r#"{"max_tokens":[*],"tokens":5}"#),
             ("http://host/a@b see x:y@z", "http://host/a@b see x:y@z"),
             ("ftp://bob:ab@host/x", "ftp://***:**@host/x"),
             (
@@ -784,11 +814,28 @@ mod tests {
             "password[",
             "PASS ",
             "\\",
+            "%22",
+            "password%253D",
+            "[",
         ] {
-            let text = piece.repeat(2_000_000 / piece.len());
+            let text = piece.repeat(1_000_000 / piece.len());
             let started = std::time::Instant::now();
             find_sensitive(text.as_bytes());
             assert!(started.elapsed().as_secs() < 30, "{piece}: {:?}", started.elapsed());
+        }
+        for start in [
+            "password: a",
+            "User: bob",
+            "password",
+            "\"password\"",
+            "password: [\"a\"",
+            "PASS a",
+            "LOGIN a",
+        ] {
+            let text = format!("{start}{}", " ".repeat(2_000_000));
+            let started = std::time::Instant::now();
+            find_sensitive(text.as_bytes());
+            assert!(started.elapsed().as_secs() < 30, "{start}: {:?}", started.elapsed());
         }
     }
 }

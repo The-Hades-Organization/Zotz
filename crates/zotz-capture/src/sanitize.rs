@@ -14,6 +14,10 @@ use crate::relay::RecordingError;
 /// Bytes that stand for a hole in a stream, however large it is: what is on its two sides is not read as one value, and
 /// a sequence number far from the others does not cost memory.
 const MAX_HOLE_BYTES: i64 = 16;
+/// How many connections with the same addresses and ports a segment can belong to.
+const MAX_RECENT_FLOWS: usize = 8;
+/// How much data can be captured before the SYN of its connection.
+const MAX_LATE_BYTES: i64 = 1 << 16;
 const ETHERNET_HEADER_LEN: usize = 14;
 const ETHERTYPE_IPV4: u16 = 0x0800;
 const ETHERTYPE_IPV6: u16 = 0x86DD;
@@ -21,7 +25,6 @@ const ETHERTYPE_VLAN: u16 = 0x8100;
 const ETHERTYPE_QINQ: u16 = 0x88A8;
 const LINUX_SLL_HEADER_LEN: usize = 16;
 const TCP_SYN: u8 = 0x02;
-const TCP_ACK: u8 = 0x10;
 const PROTOCOL_TCP: u8 = 6;
 const PROTOCOL_UDP: u8 = 17;
 const MAC_LEN: usize = 6;
@@ -315,18 +318,38 @@ struct Segment {
 struct Flow {
     /// The sequence number of its SYN, when the capture has it.
     syn: Option<u32>,
-    /// The sequence number of offset 0.
-    first: u32,
     /// The sequence number of the last segment and its offset: the numbers wrap, the offsets do not.
     last: (u32, i64),
+    /// The offsets between which there are segments.
+    low: i64,
+    high: i64,
     segments: Vec<Segment>,
 }
 
 impl Flow {
-    fn push(&mut self, frame: usize, payload: std::ops::Range<usize>, sequence: u32) {
+    fn offset_of(&self, sequence: u32) -> i64 {
         let (last, offset) = self.last;
-        let offset = offset + i64::from(sequence.wrapping_sub(last) as i32);
+        offset + i64::from(sequence.wrapping_sub(last) as i32)
+    }
+
+    /// How far `sequence` is from what the flow has: 0 inside it and right after it.
+    fn distance(&self, sequence: u32) -> i64 {
+        let offset = self.offset_of(sequence);
+        (self.low - offset).max(offset - self.high).max(0)
+    }
+
+    /// Whether the SYN of `sequence` is the one of this flow, repeated or captured after the data.
+    fn is_opened_by(&self, sequence: u32) -> bool {
+        let before = self.low - self.offset_of(sequence.wrapping_add(1));
+        self.syn
+            .map_or((0..MAX_LATE_BYTES).contains(&before), |syn| syn == sequence)
+    }
+
+    fn push(&mut self, frame: usize, payload: std::ops::Range<usize>, sequence: u32) {
+        let offset = self.offset_of(sequence);
         self.last = (sequence, offset);
+        self.low = self.low.min(offset);
+        self.high = self.high.max(offset + payload.len() as i64);
         self.segments.push(Segment {
             frame,
             start: payload.start,
@@ -339,38 +362,44 @@ impl Flow {
 /// Addresses and ports of one direction, before any replacement.
 type FlowKey = (bool, Vec<u8>, Vec<u8>);
 
+/// A port can be used again by another connection, whose numbers start elsewhere. Captures can be out of order and have
+/// a SYN that opens nothing, so a SYN only adds a flow: each segment goes to the one whose data it continues.
 #[derive(Default)]
 struct Flows {
-    /// The connection that each pair of addresses and ports has now: a port can be used again by another one.
-    current: HashMap<FlowKey, usize>,
+    /// The last flows of each pair of addresses and ports, the newest at the end.
+    recent: HashMap<FlowKey, Vec<usize>>,
     all: Vec<Flow>,
 }
 
 impl Flows {
-    /// The flow of a segment whose first byte has `sequence`; `syn` starts another connection, unless it repeats the SYN
-    /// of the current one.
-    fn of(&mut self, key: FlowKey, sequence: u32, syn: bool, ack: bool) -> &mut Flow {
-        let after_syn = sequence.wrapping_add(1);
-        let known = self.current.get(&key).copied().filter(|index| {
-            let flow = &self.all[*index];
-            !syn || flow.syn.map_or(flow.first == after_syn, |known| known == sequence)
-        });
+    /// The flow of a segment with this number, which is the one of its SYN when `syn` is set.
+    fn of(&mut self, key: FlowKey, sequence: u32, syn: bool) -> &mut Flow {
+        let recent = self.recent.entry(key).or_default();
+        let newest_first = recent.iter().rev().copied();
+        let known = if syn {
+            newest_first
+                .clone()
+                .find(|index| self.all[*index].is_opened_by(sequence))
+        } else {
+            newest_first.min_by_key(|index| self.all[*index].distance(sequence))
+        };
         let index = known.unwrap_or_else(|| {
-            if syn && !ack {
-                // The other direction starts again too, even when the capture misses its SYN.
-                let (v6, source, destination) = &key;
-                self.current.remove(&(*v6, destination.clone(), source.clone()));
+            // A SYN that nothing followed makes room for this one.
+            if recent.last().is_some_and(|index| self.all[*index].segments.is_empty()) {
+                recent.pop();
+            } else if recent.len() == MAX_RECENT_FLOWS {
+                recent.remove(0);
             }
-            let first = if syn { after_syn } else { sequence };
             self.all.push(Flow {
                 syn: None,
-                first,
-                last: (first, 0),
+                last: (sequence.wrapping_add(u32::from(syn)), 0),
+                low: 0,
+                high: 0,
                 segments: Vec::new(),
             });
+            recent.push(self.all.len() - 1);
             self.all.len() - 1
         });
-        self.current.insert(key, index);
         let flow = &mut self.all[index];
         if syn {
             flow.syn = Some(sequence);
@@ -403,15 +432,14 @@ pub fn sanitize_capture(capture: &Capture, masker: &mut Masker) -> Result<Saniti
         };
         let data = packet.data.to_vec();
         let index = frames.len();
-        let flags = if layout.tcp { data[layout.l4 + 13] } else { 0 };
-        let (syn, ack) = (flags & TCP_SYN != 0, flags & TCP_ACK != 0);
+        let syn = layout.tcp && data[layout.l4 + 13] & TCP_SYN != 0;
         if layout.tcp && (syn || layout.payload < layout.end) {
             let at = layout.l4 + 4;
             let sequence = u32::from_be_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]]);
             let (source, destination) = address_ranges(&layout);
             let source = [&data[source], &data[layout.l4..layout.l4 + 2]].concat();
             let destination = [&data[destination], &data[layout.l4 + 2..layout.l4 + 4]].concat();
-            let flow = flows.of((layout.v6, source, destination), sequence, syn, ack);
+            let flow = flows.of((layout.v6, source, destination), sequence, syn);
             if layout.payload < layout.end {
                 flow.push(index, layout.payload..layout.end, sequence.wrapping_add(u32::from(syn)));
             }

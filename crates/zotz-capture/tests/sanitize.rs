@@ -366,3 +366,45 @@ fn a_far_segment_does_not_split_the_rest_of_the_stream() {
     assert!(!contains(&payloads[1], b"abcdef"));
     assert!(payloads[2].starts_with(b"word=") && !contains(&payloads[2], b"hunter2xyz"));
 }
+
+/// The parts of `password=S3cr3tAA&` around another frame: the value is masked whatever the order of the SYN.
+#[test]
+fn a_syn_out_of_place_does_not_split_a_stream() {
+    let first = |sequence: u32| tcp_frame(true, sequence, b"password=S3c");
+    let second = |sequence: u32| tcp_frame(true, sequence + 12, b"r3tAA&x=1");
+    let from_server = |sequence: u32, payload: &[u8]| tcp_frame(false, sequence, payload);
+    let mut syn_ack = tcp_frame(false, 5000, b"");
+    syn_ack[14 + 20 + 13] = 0x12;
+    let server = [from_server(5001, b"password=S3c"), from_server(5013, b"r3tAA&x=1")];
+    for (name, frames) in [
+        ("late", vec![first(1001), syn_frame(1000), second(1001)]),
+        ("later", vec![first(1201), syn_frame(1000), second(1201)]),
+        (
+            "stray",
+            vec![syn_frame(1000), first(1001), syn_frame(9_000_000), second(1001)],
+        ),
+        (
+            "strays",
+            vec![
+                first(1001),
+                syn_frame(77),
+                syn_frame(88_000_000),
+                syn_frame(1500),
+                second(1001),
+            ],
+        ),
+        (
+            "server first",
+            vec![syn_ack, server[0].clone(), syn_frame(1000), server[1].clone()],
+        ),
+    ] {
+        let payloads = sanitized_payloads(&format!("syn-{name}.pcap"), frames);
+        assert!(
+            payloads.iter().any(|payload| payload.starts_with(b"password=")),
+            "{name}"
+        );
+        for payload in &payloads {
+            assert!(!contains(payload, b"S3c") && !contains(payload, b"r3tAA"), "{name}");
+        }
+    }
+}

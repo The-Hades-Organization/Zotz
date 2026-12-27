@@ -10,6 +10,9 @@ use crate::mask_xml::element_kind;
 /// Backslashes before each quote: in the document itself, and in a string inside it, once to three times.
 const LEVELS: [usize; 4] = [0, 1, 3, 7];
 
+/// Deepest list or object that is read as one. Below it everything is a value.
+const MAX_NESTING: usize = 512;
+
 /// Longest name read before a list or an object.
 const MAX_NAME_BYTES: usize = 128;
 
@@ -66,12 +69,16 @@ impl Frame {
         self.key.is_some_and(|(start, end)| is_one_of(&data[start..end], names))
     }
 
-    /// The mode of what the current entry holds.
-    fn inner(&self, data: &[u8]) -> Mode {
+    /// The mode of what the current entry holds. `holds_more` is whether it is a list or an object, which can have a
+    /// plural name (`"passwords": [...]`; `"tokens": 5` is a count).
+    fn inner(&self, data: &[u8], holds_more: bool) -> Mode {
         if matches!(self.mode, Mode::All(_)) {
             return self.mode;
         }
-        let own = self.key.and_then(|(start, end)| mode_of(&data[start..end]));
+        let own = self.key.and_then(|(start, end)| {
+            let name = &data[start..end];
+            if holds_more { mode_of_many(name) } else { mode_of(name) }
+        });
         let pair = self.pair.filter(|_| self.key_in(data, PAIR_VALUES));
         let inherited = !self.object || self.key_in(data, VALUE_NAMES);
         own.or(pair).unwrap_or(if inherited { self.mode } else { Mode::Named })
@@ -83,7 +90,7 @@ impl Frame {
             self.key = Some((start, end));
             return;
         }
-        if let Mode::Values(kind) | Mode::All(kind) = self.inner(data) {
+        if let Mode::Values(kind) | Mode::All(kind) = self.inner(data, false) {
             spans.push(Span { start, end, kind });
         }
         if self.object {
@@ -132,6 +139,13 @@ fn mode_of(name: &[u8]) -> Option<Mode> {
         // `key1` and `user_2` number other things too.
         (!name.last().is_some_and(u8::is_ascii_digit)).then_some(Mode::Values(kind))
     }
+}
+
+/// [`mode_of`] for the name of a list or an object. A plural counts only for secrets: `users` and `keys` name many other
+/// things.
+fn mode_of_many(name: &[u8]) -> Option<Mode> {
+    let singular = name.strip_suffix(b"s").or(name.strip_suffix(b"S"));
+    mode_of(name).or_else(|| mode_of(singular?).filter(|mode| matches!(mode, Mode::All(_))))
 }
 
 pub(crate) fn is_space(byte: u8) -> bool {
@@ -193,7 +207,7 @@ fn mode_at(data: &[u8], open: usize, level: usize) -> Option<Mode> {
     }
     let quoted = quote_at(data, first, level).is_some();
     if let Some((name, name_level)) = name_before(data, open)
-        && let Some(mode) = mode_of(name)
+        && let Some(mode) = mode_of_many(name)
     {
         let same_level = name_level.map_or(quoted || level == 0, |found| found == level);
         return same_level.then_some(mode);
@@ -237,13 +251,27 @@ fn name_before(data: &[u8], open: usize) -> Option<(&[u8], Option<usize>)> {
 fn walk(data: &[u8], open: usize, level: usize, mode: Mode, spans: &mut Vec<Span>) -> usize {
     let mut frames = vec![Frame::new(data[open] == b'{', mode)];
     let mut index = open + 1;
-    while let Some(frame) = frames.last_mut() {
+    // Lists and objects open below the deepest frame.
+    let mut deeper = 0usize;
+    loop {
+        let depth = frames.len();
+        let Some(frame) = frames.last_mut() else { break };
         let Some(byte) = data.get(index).copied() else { break };
         match byte {
             b'{' | b'[' => {
-                let inner = frame.inner(data);
+                if deeper > 0 || depth == MAX_NESTING {
+                    frame.object = false;
+                    deeper += 1;
+                    index += 1;
+                    continue;
+                }
+                let inner = frame.inner(data, true);
                 frame.end_entry();
                 frames.push(Frame::new(byte == b'{', inner));
+                index += 1;
+            }
+            b'}' | b']' if deeper > 0 => {
+                deeper -= 1;
                 index += 1;
             }
             b'}' | b']' => {

@@ -1,6 +1,6 @@
 //! More ways to write a known key and its value in text: quoted or escaped (`\"password\": \"a\"`), with `=>` or a line
-//! break between them, percent-encoded (`password%3Da`), a value with spaces and commas on a line of its own, and the
-//! credentials of a URL (`scheme://user:password@host`).
+//! break between them, a value with spaces and commas on a line of its own, and the credentials of a
+//! URL (`scheme://user:password@host`).
 
 use zotz_spec::SensitiveKind;
 
@@ -15,6 +15,8 @@ use crate::mask_xml::Prefixes;
 const MAX_LINE_PREFIX: usize = 128;
 /// Longest name of the pair that ends a value with spaces.
 const MAX_NAME_BYTES: usize = 64;
+/// Most spaces between that name and its separator.
+const MAX_PAIR_SPACES: usize = 8;
 /// Longest index between a key and its separator (`password[0]=`).
 const MAX_INDEX_BYTES: usize = 16;
 
@@ -39,7 +41,6 @@ pub(crate) fn find_text_forms(data: &[u8], prefixes: &Prefixes<'_>, spans: &mut 
         }
         let value = key
             .quoted_value()
-            .or_else(|| key.encoded_value())
             .or_else(|| key.line_value())
             .or_else(|| key.folded_value());
         match value {
@@ -56,9 +57,8 @@ pub(crate) fn find_text_forms(data: &[u8], prefixes: &Prefixes<'_>, spans: &mut 
 
 /// The longest known key at `index`, when a word starts there.
 fn key_at(data: &[u8], index: usize) -> Option<(usize, SensitiveKind)> {
-    let encoded = index >= 3 && data[index - 3] == b'%' && data[index - 2..index].iter().all(u8::is_ascii_hexdigit);
-    let starts = data[index].is_ascii_alphabetic()
-        && (index == 0 || !is_word(data[index - 1]) || encoded || camel_boundary(data, index));
+    let starts =
+        data[index].is_ascii_alphabetic() && (index == 0 || !is_word(data[index - 1]) || camel_boundary(data, index));
     if !starts {
         return None;
     }
@@ -106,42 +106,6 @@ impl Key<'_> {
         self.value(start, end).filter(|_| !is_json_literal(&data[start..end]))
     }
 
-    /// `password%3Da`, `%22password%22%3A%22a%22`.
-    fn encoded_value(&self) -> Option<(usize, usize)> {
-        let data = self.data;
-        let skip = |at: usize, codes: &[&str]| {
-            codes
-                .iter()
-                .find(|code| starts_with_ignore_case(data, at, code))
-                .map(|code| at + code.len())
-        };
-        let spaces = |mut at: usize| {
-            while let Some(next) = skip(at, &["%20", "%09", "+"]) {
-                at = next;
-            }
-            at
-        };
-        let quoted = skip(self.end, &["%22", "%27"]);
-        let separator = spaces(quoted.unwrap_or(self.end));
-        let start = match skip(separator, &["%3D", "%3A"]) {
-            Some(start) => start,
-            None if quoted.is_some() => after_separator(data, separator)?,
-            None => return None,
-        };
-        let start = spaces(start);
-        let start = skip(start, &["%22", "%27"]).unwrap_or(start);
-        let mut end = start;
-        while let Some(byte) = data.get(end)
-            && !is_space(*byte)
-            && *byte >= b' '
-            && !b"&;\"'<>".contains(byte)
-            && skip(end, &["%26", "%22", "%27", "%0D", "%0A"]).is_none()
-        {
-            end += 1;
-        }
-        self.value(start, end).filter(|_| !is_json_literal(&data[start..end]))
-    }
-
     /// Where the value starts in `password: a`, `password = a`, `password => a` and `password[0]=a`, and whether the
     /// separator is a colon.
     fn plain_start(&self) -> Option<(usize, bool)> {
@@ -171,14 +135,18 @@ impl Key<'_> {
         if inner != start || is_json_literal(&data[start..end]) {
             return self.value(inner, end).filter(|_| inner != start);
         }
-        let whole = (self.kind == SensitiveKind::Credential && self.opens_line())
+        let opens = self
+            .line_prefix()
+            .is_some_and(|prefix| self.secret || !prefix.contains(&b' '));
+        let whole = (self.kind == SensitiveKind::Credential && opens)
             .then(|| self.end_of_line_value(start, colon))
             .flatten();
         self.value(start, whole.map_or(end, |whole| whole.max(end)))
     }
 
-    /// Whether only names come before the key on its line, each followed by a colon (`X-Api-Key:`, `httpAuth: user:`).
-    fn opens_line(&self) -> bool {
+    /// What comes before the key on its line, when it is only names, each followed by a colon (`X-Api-Key:`,
+    /// `httpAuth: user:`).
+    fn line_prefix(&self) -> Option<&[u8]> {
         let before = &self.data[self.start.saturating_sub(MAX_LINE_PREFIX)..self.start];
         let line = before
             .iter()
@@ -187,14 +155,15 @@ impl Key<'_> {
         let prefix = match line {
             Some(at) => &before[at..],
             None if before.len() == self.start => before,
-            None => return false,
+            None => return None,
         };
         let prefix = prefix.trim_ascii_start();
-        prefix.iter().enumerate().all(|(at, byte)| match byte {
+        let only_names = prefix.iter().enumerate().all(|(at, byte)| match byte {
             b' ' | b'\t' => matches!(prefix[at - 1], b':' | b' ' | b'\t'),
             b':' | b'.' | b'_' | b'-' => true,
             _ => is_word(*byte),
-        })
+        });
+        only_names.then_some(prefix)
     }
 
     fn end_of_line_value(&self, start: usize, colon: bool) -> Option<usize> {
@@ -234,7 +203,7 @@ impl Key<'_> {
     /// `password:` at the end of a line and the value on the next one, which starts with a space.
     fn folded_value(&self) -> Option<(usize, usize)> {
         let data = self.data;
-        if !self.secret || !self.opens_line() || data.get(self.end) != Some(&b':') {
+        if !self.secret || self.line_prefix().is_none() || data.get(self.end) != Some(&b':') {
             return None;
         }
         let mut at = skip_spaces(data, self.end + 1);
@@ -287,14 +256,25 @@ impl Key<'_> {
             }
             return;
         }
-        let words: Vec<&[u8]> = data[start..end].split(|byte| *byte == b' ').take(3).collect();
-        if let [user, password] = words[..]
-            && !user.contains(&b'=')
+        let mut words = Vec::new();
+        let mut at = start;
+        while at < end && words.len() < 3 {
+            let quoted = data[at] == b'"';
+            let from = at + usize::from(quoted);
+            let to = if quoted {
+                string_end(&data[..end], from, b'"', 0).unwrap_or(end)
+            } else {
+                let length = data[from..end].iter().position(|byte| *byte == b' ');
+                length.map_or(end, |length| from + length)
+            };
+            words.push((from, to));
+            at = to + usize::from(quoted) + 1;
+        }
+        if let [(user, user_end), (password, password_end)] = words[..]
+            && !data[user..user_end].contains(&b'=')
         {
-            let quotes = |word: &[u8]| usize::from(word.len() > 1 && word.starts_with(b"\"") && word.ends_with(b"\""));
-            add(start + quotes(user), start + user.len() - quotes(user));
-            let at = start + user.len() + 1;
-            add(at + quotes(password), at + password.len() - quotes(password));
+            add(user, user_end);
+            add(password, password_end);
         }
     }
 }
@@ -326,10 +306,16 @@ fn pair_name(text: &[u8]) -> Option<&[u8]> {
         .count();
     let after = &text[length..];
     let after = &after[usize::from(quoted == 1 && after.first() == Some(&b'"'))..];
-    let separator = after.trim_ascii_start();
+    // Bounded: this runs at each space of a value.
+    let spaces = after
+        .iter()
+        .take(MAX_PAIR_SPACES)
+        .take_while(|byte| **byte == b' ')
+        .count();
+    let separator = &after[spaces..];
     let is_pair = match separator.first() {
         // `a b = c` is a value with spaces, unless `b` is a key.
-        Some(b'=' | b':') if separator.len() < after.len() => key_kind(&text[..length]).is_some(),
+        Some(b'=' | b':') if spaces > 0 => key_kind(&text[..length]).is_some(),
         Some(b'=') => true,
         // `12:30` and `a:b` are values, not pairs.
         Some(b':') => after.get(1).is_none_or(|byte| b" \t\"'".contains(byte)),
