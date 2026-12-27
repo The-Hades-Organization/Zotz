@@ -116,7 +116,7 @@ physical device.
 
 ## Measured on the corpus
 
-Version 0.5.0, 2026-12-24. For each capture the specification is inferred from it and the simulator is then compared with the same capture:
+For each capture the specification is inferred from it and the simulator is then compared with the same capture:
 
 ```sh
 zotz infer corpus/<name>/capture.pcap --role server -o spec.json
@@ -125,9 +125,22 @@ zotz fidelity --spec spec.json corpus/<name>/capture.pcap --role server --json
 
 `textrpc` and `textrpc-keyed` take `--role client`, because their device dials the server. The recordings of `textrpc-real` (`*.cmzrelay`) carry the role, so they take no `--role`. `tlsrpc` adds `--tls-keylog corpus/tlsrpc/keylog.txt`, and the second row of `xorlen` adds the plugin of [`examples/decrypt-plugins`](../examples/decrypt-plugins/README.md). Folders with several captures are measured on `capture.pcap`.
 
+One command does it for the whole corpus and rewrites the table below:
+
+```sh
+python3 corpus/scripts/measure.py --zotz target/release/zotz                     # print the table
+python3 corpus/scripts/measure.py --zotz target/release/zotz --write 2026-12-24  # also write the results
+python3 corpus/scripts/measure.py --zotz target/release/zotz --check             # exit 3 if a level dropped
+```
+
+The results of each version are kept in [`docs/fidelity/`](fidelity/), one JSON file per measured version, so any two of them can be compared. A release adds its own. CI runs `--check` against the newest file: a pull request that lowers a level fails.
+
 The inference and the measure use the same traffic, so these figures say how well the simulator reproduces what was recorded, not how it answers requests that were never captured. Most of the corpus is synthetic, made for this project. Measure your own capture before relying on a simulator.
 
 "Left out" counts the exchanges with no recorded and no simulated response, which do not enter N0 and N1. `-` means that the level does not apply or nothing was measured.
+
+<!-- measure.py: start -->
+Version 0.5.0, 2026-12-24.
 
 | Corpus | Exchanges | Left out | N0 | N1 | N2 | N3 | N4 | `request_keyed` |
 |---|---|---|---|---|---|---|---|---|
@@ -165,11 +178,18 @@ The inference and the measure use the same traffic, so these figures say how wel
 | twover (v2) | 210 | 0 | 64.8% (136/210) | 64.8% (136/210) | 100.0% (210/210) | 67.2% (125/186) | - | 63.8% (134/210) |
 | xorlen, no key | 48 | 34 | 100.0% (14/14) | 100.0% (14/14) | 31.2% (15/48) | - | 0.0% (0/34) | 100.0% (14/14) |
 | xorlen, with the decryption plugin | 48 | 3 | 93.3% (42/45) | 93.3% (42/45) | 89.6% (43/48) | 100.0% (16/16) | 0.0% (0/3) | 93.3% (42/45) |
+<!-- measure.py: end -->
 
 What the low figures mean:
 
+- N1 of `twover`, and N3 of its v2: the response to `get` carries a random reading each time, so no simulator can repeat it. Every other type is at 100%.
+- N1 of `xorlen` with the plugin: only `get_status` fails (3 of 45 exchanges). It carries an uptime, which the inference does not model.
+- N1 of `tlsrpc`: `LIST` returns the keys the device holds at that moment, and `GET` the value last set. The inference finds no link from `SET` to them, so the simulator repeats a recorded answer.
+- N1 of `statusbyte`: requests sent together in one TCP segment are paired with the responses as a group, and the channel in the low bits of the status byte is not echoed.
 - `mixseg`: the inference pairs no request with a response, so the simulator answers nothing. Its N4 share counts the recorded responses, which without a pair look like unprompted messages.
 - `bannerbin`: short commands with no length prefix, several per segment, and a device that speaks first. Most requests get no equivalent response.
 - N0 of `textrpc`, `textrpc-real` and `crcframe`: the bytes differ because identifiers, times or checksums are recalculated. That is what N1 checks.
 - N4 at 0% in `modbus`, `statusbyte` and `xorlen`: these recordings have no unprompted message, every response answers a request. The measure left some responses without their request (5 in `modbus`) and counted them as unprompted.
 - N4 at 0% in `mqtt` and `headermix`: the messages the recording has without a request are not sent by the simulator at the recorded rhythm.
+- N2 of `textrpc-real`: each recording has one session, so the state machine has almost no repetition to generalise from. After the first request it does not expect, the following ones count as deviations too.
+- The other shares below 100% are not explained yet. They are listed in [issue 116](https://github.com/The-Hades-Organization/Zotz/issues/116).
