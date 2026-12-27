@@ -3,7 +3,7 @@
 
 use zotz_spec::SensitiveKind;
 
-use crate::mask_detect::{Span, camel_boundary, is_word, starts_with_ignore_case};
+use crate::mask_detect::{Span, camel_boundary, is_word, skip_spaces, starts_with_ignore_case, value_extent};
 use crate::mask_text::guarded_value;
 
 /// Fewest characters of a PIN.
@@ -35,6 +35,29 @@ impl Guard {
             let at = name.len().checked_sub(key.len())?;
             (starts_with_ignore_case(name, at, key) && word_starts(name, at)).then_some(*guard)
         })
+    }
+
+    /// The part of a value without quotes that is the code: `4821` in `PIN: 4821.` and `PIN=4821</p>`, and what follows
+    /// `Bearer`.
+    fn narrow(self, data: &[u8], start: usize, end: usize) -> (usize, usize) {
+        if start > 0 && matches!(data[start - 1], b'"' | b'\'') {
+            return (start, end);
+        }
+        let value = &data[start..end];
+        match self {
+            Self::Pin => {
+                let is_part = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'-';
+                let length = value.iter().take_while(|byte| is_part(**byte)).count();
+                // `P0.13`, `13.5mm`, `PB_12` and `D13/A0` are one word.
+                let goes_on = value.get(length).is_some_and(|byte| b"._/".contains(byte))
+                    && value.get(length + 1).copied().is_some_and(is_part);
+                (start, if goes_on { end } else { start + length })
+            }
+            Self::Jwt if value.eq_ignore_ascii_case(b"Bearer") => {
+                value_extent(data, skip_spaces(data, end)).unwrap_or((start, end))
+            }
+            Self::Jwt => (start, end),
+        }
     }
 
     pub(crate) fn accepts(self, value: &[u8]) -> bool {
@@ -79,15 +102,15 @@ pub(crate) fn find_guarded(data: &[u8], spans: &mut Vec<Span>) {
             index = end;
             continue;
         };
-        let value = &data[start..value_end];
-        if guard.accepts(value) {
-            let kind = SensitiveKind::Credential;
+        let (code, code_end) = guard.narrow(data, start, value_end);
+        if guard.accepts(&data[code..code_end]) {
             spans.push(Span {
-                start,
-                end: value_end,
-                kind,
+                start: code,
+                end: code_end,
+                kind: SensitiveKind::Credential,
             });
         }
+        let value = &data[start..value_end];
         // Past the value, except when it ends with another of these keys: the value of that one is still to come.
         let name = value.strip_suffix(b":").or(value.strip_suffix(b"=")).unwrap_or(value);
         index = NAMES

@@ -51,6 +51,8 @@ Detection goes by the name of the key, so it does not find everything. These nee
 - the rest of a value with spaces that is not quoted, when its key does not open the line (`login ok password=a b`);
 - a secret in an element with another name inside the named one (`<Token><v>abc</v></Token>`), or in the text that follows
   an element inside it;
+- a user, a login or a `key` that an attribute names and the element holds (`<param name="user">bob</param>`); passwords
+  and the like are found there;
 - a secret in XML escaped inside another document (`&lt;Password&gt;`).
 
 A value split between two UDP datagrams is not found, not even by a rule that looks for its key, because each datagram is

@@ -743,6 +743,10 @@ mod tests {
             "userPin: %",
             "pin.value=%",
             "pin_code=%",
+            "Your PIN: %.",
+            "<p>PIN: %</p>",
+            "PIN=%#",
+            "jwt: Bearer %\r\n",
             "httpPin: pin: %",
             r#"{"pin":["%"]}"#,
             r#"{"pin":{"value":"%"}}"#,
@@ -831,6 +835,7 @@ mod tests {
             ),
             ("spin=1000 pin=PB_12", "spin=1000 pin=PB_12"),
             ("pin=4821 mode=fast", "pin=**** mode=fast"),
+            ("pin: P0.1300, pin: D1300/A0", "pin: P0.1300, pin: D1300/A0"),
             (
                 r#"{"jwt":{"enabled":true,"ttl":3600}}"#,
                 r#"{"jwt":{"enabled":true,"ttl":3600}}"#,

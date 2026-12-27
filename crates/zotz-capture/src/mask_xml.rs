@@ -79,6 +79,9 @@ pub(crate) fn find_xml_values(data: &[u8], spans: &mut Vec<Span>) {
     let last_comment_end = rfind(data, COMMENT.1);
     let mut index = 0;
     let mut named: Option<Named> = None;
+    // The text of an element that was read and not masked ends here. The scan goes on inside it, because it can hold
+    // other elements (a CDATA section that was cut), without reading it again for each of them.
+    let mut read = 0;
     while let Some(open) = find(data, index, b"<") {
         index = open + 1;
         if data.get(index) == Some(&b'/') {
@@ -104,12 +107,18 @@ pub(crate) fn find_xml_values(data: &[u8], spans: &mut Vec<Span>) {
         if is_one_of(local, PAIR_VALUES)
             && let Some(by) = beside
         {
-            index = add_text(data, content, last_comment_end, by.mode, spans);
+            if content >= read {
+                let mut found = Vec::new();
+                read = add_text(data, content, last_comment_end, by.mode, &mut found);
+                index = if found.is_empty() { content } else { read };
+                spans.append(&mut found);
+            }
             continue;
         }
         if is_one_of(local, PAIR_NAMES) {
             let length = data[content..].iter().position(|byte| *byte == b'<').unwrap_or(0);
-            let mode = mode_of(data[content..content + length].trim_ascii());
+            let name = data[content..content + length].trim_ascii();
+            let mode = mode_of(name).filter(|_| !is_one_of(local, &["id"]) || is_guarded_or_secret(name));
             // The name of another pair, unless this is the name of the element around it.
             if mode.is_some() || beside.is_some_and(|named| !named.around) {
                 named = mode.map(|mode| Named {
@@ -122,17 +131,20 @@ pub(crate) fn find_xml_values(data: &[u8], spans: &mut Vec<Span>) {
         let own = element_kind(local)
             .map(Mode::Values)
             .or_else(|| Guard::of(local).map(Mode::Guarded));
-        if let Some(mode) = own {
+        if let Some(mode @ Mode::Values(_)) = own {
             index = add_text(data, content, last_comment_end, mode, spans);
-        } else if let Some(mode) = of_text {
-            // Only when the element holds nothing else: `<input name="token">` is never closed.
+        } else if let Some(mode) = own.or(of_text)
+            && content >= read
+        {
             let mut found = Vec::new();
-            index = add_text(data, content, last_comment_end, mode, &mut found);
-            if data[index..]
-                .strip_prefix(b"</")
-                .is_some_and(|end| end.starts_with(tag))
-            {
+            read = add_text(data, content, last_comment_end, mode, &mut found);
+            // After an attribute, only when the element holds nothing else: `<input name="token">` is never closed.
+            let whole = data[read..].strip_prefix(b"</").is_some_and(|end| end.starts_with(tag));
+            if !found.is_empty() && (own.is_some() || whole) {
                 spans.append(&mut found);
+                index = read;
+            } else {
+                index = content;
             }
         }
         let secret = is_secret_key(local) || matches!(own, Some(Mode::Guarded(_)));
@@ -181,6 +193,11 @@ fn add_text(data: &[u8], index: usize, last_comment_end: Option<usize>, mode: Mo
     end
 }
 
+/// Whether the name is of a secret and not of something like a user, which names other things too.
+fn is_guarded_or_secret(name: &[u8]) -> bool {
+    is_secret_key(name) || Guard::of(name).is_some()
+}
+
 fn skip_blank(data: &[u8], mut at: usize) -> usize {
     while data.get(at).copied().is_some_and(is_space) {
         at += 1;
@@ -221,7 +238,7 @@ fn pair_in_attributes(data: &[u8], name_end: usize, spans: &mut Vec<Span>) -> Op
         let end = string_end(data, start, quote, level).unwrap_or(tag_end);
         let value = &data[start..end];
         if is_one_of(name, PAIR_NAMES) {
-            let secret = is_secret_key(value) || Guard::of(value).is_some();
+            let secret = is_guarded_or_secret(value);
             // An `id` names the element too (`<button id="login" value="Sign in">`).
             let mode = mode_of(value).filter(|_| secret || !name.eq_ignore_ascii_case(b"id"));
             by = by.or(mode);
@@ -441,6 +458,9 @@ mod tests {
             (r#"<property name="password"><value>S1</value></property>"#, &["S1"]),
             (r#"<input disabled name="password" value="S1">"#, &["S1"]),
             ("<Token><Type>a</Type><Value>S1</Value></Token>", &["S1"]),
+            ("<pin><![CDATA[13\n<Password>S1</Password>", &["S1"]),
+            ("<input name=\"token\"><![CDATA[x\n<Password>S1</Password>", &["S1"]),
+            ("<id>login</id><text>Welcome</text>", &[]),
             ("<pin>4821</pin><pin>13</pin><key1>S1</key1>", &["4821", "S1"]),
             (
                 r#"<control name="auth" value="enabled"/><button id="login" value="Go">"#,
@@ -466,6 +486,9 @@ mod tests {
             "<name>key</name>",
             "<name>a</",
             "<a name=\"key\" ",
+            "<pin><![CDATA[",
+            "<b name=\"token\"><![CDATA[",
+            "<name>token</name><value><!--",
             "a='b' ",
         ] {
             let data = format!("<{}", piece.repeat(200_000));
