@@ -16,8 +16,9 @@ use crate::relay::RecordingError;
 const MAX_HOLE_BYTES: i64 = 16;
 /// How many connections with the same addresses and ports a segment can belong to.
 const MAX_RECENT_FLOWS: usize = 8;
-/// How much data can be captured before the SYN of its connection.
-const MAX_LATE_BYTES: i64 = 1 << 16;
+/// How far from each other the segments of one connection can be captured out of order, its SYN included. Beyond it a
+/// segment starts a flow of its own.
+const MAX_REORDER_BYTES: i64 = 1 << 20;
 const ETHERNET_HEADER_LEN: usize = 14;
 const ETHERTYPE_IPV4: u16 = 0x0800;
 const ETHERTYPE_IPV6: u16 = 0x86DD;
@@ -342,14 +343,16 @@ impl Flow {
     fn is_opened_by(&self, sequence: u32) -> bool {
         let before = self.low - self.offset_of(sequence.wrapping_add(1));
         self.syn
-            .map_or((0..MAX_LATE_BYTES).contains(&before), |syn| syn == sequence)
+            .map_or((0..MAX_REORDER_BYTES).contains(&before), |syn| syn == sequence)
     }
 
     fn push(&mut self, frame: usize, payload: std::ops::Range<usize>, sequence: u32) {
         let offset = self.offset_of(sequence);
         self.last = (sequence, offset);
-        self.low = self.low.min(offset);
-        self.high = self.high.max(offset + payload.len() as i64);
+        let end = offset + payload.len() as i64;
+        let empty = self.segments.is_empty();
+        self.low = if empty { offset } else { self.low.min(offset) };
+        self.high = if empty { end } else { self.high.max(end) };
         self.segments.push(Segment {
             frame,
             start: payload.start,
@@ -363,7 +366,7 @@ impl Flow {
 type FlowKey = (bool, Vec<u8>, Vec<u8>);
 
 /// A port can be used again by another connection, whose numbers start elsewhere. Captures can be out of order and have
-/// a SYN that opens nothing, so a SYN only adds a flow: each segment goes to the one whose data it continues.
+/// a SYN that opens nothing, so a SYN only adds a flow: each segment goes to the one whose data it is nearest to.
 #[derive(Default)]
 struct Flows {
     /// The last flows of each pair of addresses and ports, the newest at the end.
@@ -381,7 +384,9 @@ impl Flows {
                 .clone()
                 .find(|index| self.all[*index].is_opened_by(sequence))
         } else {
-            newest_first.min_by_key(|index| self.all[*index].distance(sequence))
+            newest_first
+                .min_by_key(|index| self.all[*index].distance(sequence))
+                .filter(|index| self.all[*index].distance(sequence) <= MAX_REORDER_BYTES)
         };
         let index = known.unwrap_or_else(|| {
             // A SYN that nothing followed makes room for this one.

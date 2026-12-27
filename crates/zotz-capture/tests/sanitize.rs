@@ -394,6 +394,27 @@ fn a_syn_out_of_place_does_not_split_a_stream() {
             ],
         ),
         (
+            "reused",
+            vec![
+                syn_frame(100),
+                tcp_frame(true, 101, b"x=1&"),
+                second(5_000_001),
+                syn_frame(5_000_000),
+                first(5_000_001),
+            ],
+        ),
+        (
+            "stray before data",
+            vec![
+                syn_frame(100),
+                syn_frame(900_000_000),
+                tcp_frame(true, 101, b"x=1&"),
+                syn_frame(5_000_000),
+                second(5_000_001),
+                first(5_000_001),
+            ],
+        ),
+        (
             "server first",
             vec![syn_ack, server[0].clone(), syn_frame(1000), server[1].clone()],
         ),
@@ -407,4 +428,16 @@ fn a_syn_out_of_place_does_not_split_a_stream() {
             assert!(!contains(payload, b"S3c") && !contains(payload, b"r3tAA"), "{name}");
         }
     }
+}
+
+#[test]
+fn a_connection_without_its_syn_starts_a_line() {
+    let payloads = sanitized_payloads(
+        "no-syn.pcap",
+        vec![
+            tcp_frame(true, 101, b"x=1&"),
+            tcp_frame(true, 5_000_001, b"Authorization: Bearer S3cr3tAA\r\n"),
+        ],
+    );
+    assert!(payloads[1].starts_with(b"Authorization: Bearer ") && !contains(&payloads[1], b"S3cr3tAA"));
 }

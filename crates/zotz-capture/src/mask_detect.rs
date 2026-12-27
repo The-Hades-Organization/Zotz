@@ -785,6 +785,9 @@ mod tests {
                 "info: auth: ****** for port 22, retrying",
             ),
             (r#"{"max_tokens":[5],"tokens":5}"#, r#"{"max_tokens":[*],"tokens":5}"#),
+            (r#"href="key%20features%20list""#, r#"href="key%20features%20list""#),
+            ("x&user%20manual%21", "x&user%20manual%21"),
+            ("x&password%3Da%20b", "x&password%3D*****"),
             ("http://host/a@b see x:y@z", "http://host/a@b see x:y@z"),
             ("ftp://bob:ab@host/x", "ftp://***:**@host/x"),
             (
