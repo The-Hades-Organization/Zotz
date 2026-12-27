@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- [docs/stability.md](docs/stability.md): the specification file, the command line and the hooks are stable from this version on, and the page says how they can change. The tests check the list of commands and options and the hook API.
+
+### Changed
+
+- Active learning, mutated resend, serial, CAN, USB and eBPF moved to after 1.0 in the [roadmap](docs/roadmap.md).
+
 ## [0.5.1] - 2026-12-27
 
 Zotz can now be installed without compiling. The commands, the specification format and the hooks are the same as in 0.5.0.

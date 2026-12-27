@@ -114,7 +114,7 @@ No new corpus. The tests run on `corpus/modbus` (opcode, fixed fields), `corpus/
 
 ## Out of scope
 
-- Running a fuzzer, or sending generated messages to a target (that is active mode, v0.6.0, see [roadmap](../roadmap.md#v060-active-modes-and-other-buses)).
+- Running a fuzzer, or sending generated messages to a target (that is active mode, after 1.0, see [roadmap](../roadmap.md#after-10)).
 - Serialisers in the generated crate (it parses only).
 - Kaitai `process` routines for checksums or decryption.
 - Grammars in other formats.

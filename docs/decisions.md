@@ -24,6 +24,9 @@
 | 2026-12-18 | MIT licence | Closes the open question about the licence |
 | 2026-12-24 | The project is renamed from Camazotz to Zotz: crates, command, flags, documentation. Rows above keep the name used at the time | `camazotz` on crates.io belongs to another project; before the first publication the change costs little |
 | 2026-12-24 | The measured fidelity goes in the README, low figures included | Fidelity varies a lot with the protocol; a reader has to know before relying on it |
+| 2026-12-27 | v0.6.0 only stabilises; active learning, mutated resend, serial, CAN, USB and eBPF move to after 1.0. Supersedes the plan in the row of 2026-11-30 | Users need a format, commands and hooks that do not move under them before the tool grows again |
+| 2026-12-27 | The specification file, the command line and the hooks are the stable surfaces ([stability.md](stability.md)); the Rust API is not | These are what scripts, stored files and hand-written hooks depend on |
+| 2026-12-27 | Code comments in English; the existing ones are in Portuguese and are translated as they are touched | The repository is public and its documentation is in English |
 
 ## Open questions
 
