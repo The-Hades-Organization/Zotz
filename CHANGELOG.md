@@ -8,10 +8,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 This version only stabilises. The specification file, the command line and the hooks are stable from now on: [docs/stability.md](docs/stability.md) says what that covers and how it can change.
 
-To update from 0.5: specifications, hooks and generated crates keep working, and nothing has to be converted. Check these three points:
+If you are on 0.5.1 or older, first follow the Security section of [0.5.2](#052---2026-12-27): it says which generated crates to make again and which shared files to look at.
+
+Specifications, hooks and generated crates of 0.5 keep working, and nothing has to be converted. A simulator you already generated gets the fixes below only when you build it again with the 0.6.0 crates; if its `Cargo.toml` names a tag, change it to `v0.6.0`. Check these three points:
 
 - A script that skipped the first line of `mask --json` or `export --json` has to stop doing that: the output is now only the JSON.
-- A simulator with several channels that used to start with some of them missing now stops with an error. Give each channel its own port, or use `--listen <channel>=<address>`.
+- A simulator with several channels that used to start with some of them missing now stops with an error. Give each channel its own port with `--listen <channel>=<address>`. TCP channels can still share exactly the same address.
 - `--camazotz-path`, `--camazotz-git` and `--camazotz-rev` print a warning. Use `--zotz-path`, `--zotz-git` and `--zotz-rev`.
 
 ### Added
@@ -31,12 +33,12 @@ To update from 0.5: specifications, hooks and generated crates keep working, and
 
 - A simulator with several channels whose ports would collide (overlapping ranges with `--instances`, or `0.0.0.0` and a specific address on the same port) stops with a usage error that names both channels, instead of starting with some of them missing.
 - A TCP and a UDP channel can listen on the same address and port.
-- `zotz sims run` sees the conflict between a fleet on every interface and one on a specific address.
+- `zotz sims run` refuses the conflict between a fleet on every interface and one on a specific address.
 - `mask --json` and `export --json` print only the JSON document on the standard output. The sentence that came before it goes to the standard error.
 - `zotz sims config save --json` and `zotz sims config delete --json` print JSON. They printed text.
 - `mask` says what is wrong with a specification it cannot read, such as a newer schema version.
 - `mask` and `export --sanitize` read the pair inside the value of another key (`httpAuth: user: bob`).
-- Message types whose id is a name the output uses for itself (`message`, `byte`), that differ only in case or punctuation (`a`, `A`), or that have the name of a part of another type (`ask` and `ask_body`) get different names in the output of `emit fuzz`, `emit nom` and `emit simulator`. Before, the generated crate did not compile, or the grammar kept only one of them.
+- Message types whose id is a name the output uses for itself (`message`, `byte`), that differ only in case or punctuation (`a`, `A`), or that have the name of a part of another type (`ask` and `ask_body`) get different names in the output of `emit fuzz`, `emit nom` and `emit simulator`. Before, depending on the output, the generated crate did not compile or the grammar kept only one of them.
 
 ## [0.5.2] - 2026-12-27
 

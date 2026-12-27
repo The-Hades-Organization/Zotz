@@ -201,11 +201,11 @@ See [docs/architecture.md](docs/architecture.md).
 
 - Encrypted traffic without the key is detected and reported, not analysed.
 - The internal logic of a device (N5) and anything that never appeared in a capture are not inferred.
-- Zotz learns only from traffic that was recorded. Active modes (probing the device, resending changed messages) do not exist yet; they are planned for [after 1.0](docs/roadmap.md#after-10).
+- Zotz learns only from traffic that was recorded. Probing the device to learn more, and resending changed messages, do not exist yet; they are planned for [after 1.0](docs/roadmap.md#after-10). `diff`, `fidelity` and `accept` can send requests to a device, but only to the one you name.
 
 ## Responsible use
 
-Capture only traffic you are authorised to capture. On production devices, capture passively; `relay`, `diff` and `accept` belong on bench or staging equipment. A simulator must never present the identity (serial, MAC) of a real device in production. See [SECURITY.md](SECURITY.md).
+Capture only traffic you are authorised to capture. On production devices, capture passively; `relay`, `diff`, `accept`, and `fidelity` against a real device, belong on bench or staging equipment. A simulator must never present the identity (serial, MAC) of a real device in production. See [SECURITY.md](SECURITY.md).
 
 ## Development
 

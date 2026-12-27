@@ -193,11 +193,11 @@ Ver [docs/architecture.md](docs/architecture.md).
 
 - Tráfego cifrado sem a chave é detectado e avisado, não analisado.
 - A lógica interna do dispositivo (N5) e o que nunca apareceu numa captura não são inferidos.
-- O Zotz só aprende com tráfego gravado. Modos ativos (sondar o dispositivo, reenviar mensagens alteradas) ainda não existem; estão planejados para [depois da 1.0](docs/roadmap.md#after-10).
+- O Zotz só aprende com tráfego gravado. Sondar o dispositivo para aprender mais e reenviar mensagens alteradas ainda não existem; estão planejados para [depois da 1.0](docs/roadmap.md#after-10). `diff`, `fidelity` e `accept` podem enviar requisições a um dispositivo, mas só ao que você indicar.
 
 ## Uso responsável
 
-Capture só o tráfego que você tem autorização para capturar. Em dispositivos de produção, só de forma passiva; `relay`, `diff` e `accept` ficam para equipamento de bancada ou de homologação. Um simulador nunca pode se apresentar com a identidade (serial, MAC) de um dispositivo real em produção. Ver [SECURITY.md](SECURITY.md).
+Capture só o tráfego que você tem autorização para capturar. Em dispositivos de produção, só de forma passiva; `relay`, `diff`, `accept` e o `fidelity` contra um dispositivo real ficam para equipamento de bancada ou de homologação. Um simulador nunca pode se apresentar com a identidade (serial, MAC) de um dispositivo real em produção. Ver [SECURITY.md](SECURITY.md).
 
 ## Desenvolvimento
 
