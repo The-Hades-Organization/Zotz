@@ -79,6 +79,10 @@ fn given_the_old_names_when_emitting_then_the_flags_work_and_the_kept_hooks_are_
     let (output, out) = emit(&dir, &extra, None);
     assert!(output.status.success(), "{}", stderr(&output));
     assert!(!stderr(&output).contains("old crate names"), "{}", stderr(&output));
+    for (old, new) in [("--camazotz-git", "--zotz-git"), ("--camazotz-rev", "--zotz-rev")] {
+        let warning = format!("warning: {old} is the old name of {new}");
+        assert!(stderr(&output).contains(&warning), "{}", stderr(&output));
+    }
     let manifest = std::fs::read_to_string(out.join("Cargo.toml")).unwrap();
     assert!(
         manifest.contains(&format!("zotz-sim = {{ git = \"{GIT_URL}\", rev = \"v0.5.0\"")),

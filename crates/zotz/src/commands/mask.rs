@@ -95,6 +95,15 @@ fn print_report(report: &MaskReport, as_json: bool) -> Result<(), CliError> {
     Ok(())
 }
 
+/// The sentence for people. With `--json` it goes to the standard error, so that the output is only the document.
+fn print_message(message: &str, as_json: bool) {
+    if as_json {
+        eprintln!("{message}");
+    } else {
+        println!("{message}");
+    }
+}
+
 fn summarize(summary: &ExportSummary) -> String {
     let stats = &summary.frames;
     format!(
@@ -133,7 +142,7 @@ pub fn mask(args: &MaskArgs) -> Result<(), CliError> {
         write_spec(&spec, &args.output)?;
         "Wrote the masked specification.".to_string()
     };
-    println!("{message}");
+    print_message(&message, args.options.json);
     print_report(&masker.report(), args.options.json)
 }
 
@@ -144,7 +153,7 @@ pub fn export(args: &ExportArgs) -> Result<(), CliError> {
     let (_, mut masker) = build_masker(&args.options)?;
     let summary =
         export_sanitized(&args.input, &args.output, &mut masker).map_err(sanitize_failure(args.input.as_path()))?;
-    println!("{}", summarize(&summary));
+    print_message(&summarize(&summary), args.options.json);
     print_report(&masker.report(), args.options.json)
 }
 

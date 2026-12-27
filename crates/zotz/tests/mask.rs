@@ -150,7 +150,9 @@ fn mask_reports_json_without_values() {
 
     let printed = String::from_utf8_lossy(&result.stdout);
     assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
-    assert!(printed.contains("\"masked\""), "{printed}");
+    let document: serde_json::Value = serde_json::from_str(&printed).expect("the output is one JSON document");
+    assert!(document["masked"].is_object(), "{printed}");
+    assert!(String::from_utf8_lossy(&result.stderr).contains("Wrote "));
     assert!(!printed.contains(SECRET), "{printed}");
 }
 

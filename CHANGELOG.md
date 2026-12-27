@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- The old option names `--camazotz-path`, `--camazotz-git` and `--camazotz-rev` still work and now print a warning with the new name.
+
+### Fixed
+
+- `mask --json` and `export --json` print only the JSON document on the standard output. The sentence that came before it goes to the standard error.
+- `zotz sims config save --json` and `zotz sims config delete --json` print JSON. They printed text.
+
 ## [0.5.1] - 2026-12-27
 
 Zotz can now be installed without compiling. The commands, the specification format and the hooks are the same as in 0.5.0.
