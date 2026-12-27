@@ -231,14 +231,14 @@ Capturas e especificações podem levar senhas, números de série e endereços.
 zotz mask capture.pcap -o masked.pcap
 ```
 
-**O `mask` não acha todos os segredos.** Ele se guia pelo nome da chave e por isso deixa passar, entre outros, `password|abc`, um segredo com um nome que ele não conhece e um valor dividido entre dois datagramas UDP. Procure no arquivo mascarado os valores que você conhece antes de compartilhar. Dá para acrescentar regras suas com `--mask-file`. O [docs/sanitizing.md](docs/sanitizing.md#check-the-file-before-you-share-it) lista o que ele não acha.
+**O `mask` não acha todos os segredos.** Ele se guia pelo nome da chave e por isso deixa passar, entre outros, `password|abc` e um segredo com um nome que ele não conhece. Para esses, dá para escrever regras num arquivo e indicá-lo com `--mask-file`. Um valor dividido entre dois datagramas UDP passa mesmo com uma regra que procure a chave dele. Procure no arquivo mascarado os valores que você conhece antes de compartilhar. O [docs/sanitizing.md](docs/sanitizing.md#check-the-file-before-you-share-it) lista o que ele não acha.
 
 Com arquivos de outra pessoa:
 
 - Um `manifest.toml` pode indicar um programa que decifra a captura. O Zotz só o executa com `--allow-manifest-plugin`; sem a opção, o comando para e mostra o que seria executado. Veja que programa é esse antes de usar a opção.
 - Numa pasta de simuladores, só `zotz sims run` e `zotz sims build` executam código da pasta. O `emit simulator --build` também executa, quando a pasta de saída já tem um crate.
 
-Só o seu usuário pode ler os arquivos que o Zotz cria (modo 0600). Um arquivo que já existe mantém as permissões que tinha.
+Só o seu usuário pode ler os arquivos que o Zotz cria (modo 0600, e 0700 nas pastas). O que já existe mantém as permissões que tinha, e os arquivos que o `cargo` cria ao compilar um simulador seguem o seu `umask`.
 
 ## Compatibilidade na 1.x
 

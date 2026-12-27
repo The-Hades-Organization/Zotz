@@ -231,14 +231,14 @@ Captures and specifications can carry passwords, serial numbers and addresses. M
 zotz mask capture.pcap -o masked.pcap
 ```
 
-**`mask` does not find every secret.** It goes by the name of the key, so it misses, among others, `password|abc`, a secret under a name it does not know and a value split between two UDP datagrams. Look for the values you know in the masked file before you share it. You can add rules of your own with `--mask-file`. [docs/sanitizing.md](docs/sanitizing.md#check-the-file-before-you-share-it) lists what is not found.
+**`mask` does not find every secret.** It goes by the name of the key, so it misses, among others, `password|abc` and a secret under a name it does not know. For those you can write rules in a file and pass it with `--mask-file`. A value split between two UDP datagrams is missed even with a rule that looks for its key. Look for the values you know in the masked file before you share it. [docs/sanitizing.md](docs/sanitizing.md#check-the-file-before-you-share-it) lists what is not found.
 
 With files from someone else:
 
 - A `manifest.toml` can name a program that decrypts the capture. Zotz runs it only with `--allow-manifest-plugin`; without it, the command stops and shows what would run. Look at that program before you add the option.
 - In a folder of simulators, only `zotz sims run` and `zotz sims build` run code from the folder. `emit simulator --build` also does, when its output folder already has a crate.
 
-The files Zotz creates can be read only by your user (mode 0600). A file that already exists keeps its permissions.
+The files Zotz creates can be read only by your user (mode 0600, and 0700 for folders). What already exists keeps its permissions, and the files that `cargo` creates when it builds a simulator follow your `umask`.
 
 ## Compatibility in 1.x
 
