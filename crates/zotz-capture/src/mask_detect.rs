@@ -4,6 +4,8 @@
 
 use zotz_spec::SensitiveKind;
 
+use crate::mask_xml::{Prefixes, find_xml_values};
+
 /// Trecho de bytes que contém um valor sensível.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Span {
@@ -62,9 +64,11 @@ const MAX_OCTET: u32 = 255;
 /// (credencial, serial, MAC, IP).
 pub fn find_sensitive(data: &[u8]) -> Vec<Span> {
     let mut spans = Vec::new();
-    find_key_values(data, CREDENTIAL_KEYS, SensitiveKind::Credential, &mut spans);
+    let prefixes = Prefixes::declared_in(data);
+    find_key_values(data, CREDENTIAL_KEYS, &prefixes, SensitiveKind::Credential, &mut spans);
     find_auth_headers(data, &mut spans);
-    find_key_values(data, SERIAL_KEYS, SensitiveKind::Serial, &mut spans);
+    find_key_values(data, SERIAL_KEYS, &prefixes, SensitiveKind::Serial, &mut spans);
+    find_xml_values(data, &mut spans);
     find_macs(data, &mut spans);
     find_ipv4(data, &mut spans);
     resolve_overlaps(spans)
@@ -114,7 +118,13 @@ fn resolve_overlaps(mut spans: Vec<Span>) -> Vec<Span> {
             continue;
         }
         match kept.last() {
-            Some(last) if span.start < last.end => {}
+            // What goes past the end of the other one is still sensitive.
+            Some(last) if span.start < last.end => {
+                let start = last.end;
+                if span.end > start {
+                    kept.push(Span { start, ..span });
+                }
+            }
             _ => kept.push(span),
         }
     }
@@ -134,12 +144,25 @@ fn starts_with_ignore_case(data: &[u8], index: usize, word: &str) -> bool {
         .is_some_and(|candidate| candidate.eq_ignore_ascii_case(word.as_bytes()))
 }
 
+/// A capital starts a word after a small letter or a digit (`authToken`, `oauth2Token`), and after another capital when
+/// a small letter follows (`APIToken`).
+pub(crate) fn camel_boundary(data: &[u8], index: usize) -> bool {
+    if index == 0 || !data[index].is_ascii_uppercase() {
+        return false;
+    }
+    let before = data[index - 1];
+    before.is_ascii_lowercase()
+        || before.is_ascii_digit()
+        || (before.is_ascii_uppercase() && data.get(index + 1).is_some_and(u8::is_ascii_lowercase))
+}
+
 /// Procura `chave` seguida de `:`/`=` (JSON, query, cabeçalho), de espaço no início de linha (`PASS valor`) ou de NUL
 /// entre tokens, e mascara o valor.
-fn find_key_values(data: &[u8], keys: &[&str], kind: SensitiveKind, spans: &mut Vec<Span>) {
+fn find_key_values(data: &[u8], keys: &[&str], prefixes: &Prefixes<'_>, kind: SensitiveKind, spans: &mut Vec<Span>) {
     let mut index = 0;
     while index < data.len() {
-        let at_boundary = data[index].is_ascii_alphabetic() && (index == 0 || !is_word(data[index - 1]));
+        let at_boundary = data[index].is_ascii_alphabetic()
+            && (index == 0 || !is_word(data[index - 1]) || camel_boundary(data, index));
         if at_boundary {
             // A chave mais longa que casa nesta posição vence (`password` antes de `pass`).
             let longest = keys
@@ -148,9 +171,14 @@ fn find_key_values(data: &[u8], keys: &[&str], kind: SensitiveKind, spans: &mut 
                 .map(|key| key.len())
                 .max();
             if let Some(length) = longest {
+                if prefixes.ends_at(data, index + length) {
+                    index += length;
+                    continue;
+                }
                 if let Some(span) = value_after_key(data, index, index + length, kind) {
                     index = span.end.max(index + length);
                     spans.push(span);
+                    spans.extend(quoted_after(data, &span));
                     continue;
                 }
                 index += length;
@@ -159,6 +187,26 @@ fn find_key_values(data: &[u8], keys: &[&str], kind: SensitiveKind, spans: &mut 
         }
         index += 1;
     }
+}
+
+/// The quoted text of `key: name="value"`, where the unquoted value (`name=`) ends at the quote. The scan does not jump
+/// over it: when the quote closes instead (`"token=YWJj=" pin="1"`), what follows can be another pair.
+fn quoted_after(data: &[u8], value: &Span) -> Option<Span> {
+    let is_quote = |byte: Option<&u8>| matches!(byte, Some(b'"' | b'\''));
+    let quoted_itself = value.start > 0 && is_quote(data.get(value.start - 1));
+    if quoted_itself || !matches!(data[value.end - 1], b'=' | b':') || !is_quote(data.get(value.end)) {
+        return None;
+    }
+    let start = value.end + 1;
+    let end = data[start..]
+        .iter()
+        .position(|byte| *byte == data[value.end] || matches!(byte, b'\r' | b'\n'))
+        .map_or(data.len(), |offset| start + offset);
+    (start < end).then_some(Span {
+        start,
+        end,
+        kind: value.kind,
+    })
 }
 
 fn skip_spaces(data: &[u8], mut index: usize) -> usize {
@@ -429,6 +477,38 @@ mod tests {
     #[test]
     fn key_inside_a_larger_word_is_not_a_credential() {
         assert!(found("monkey=banana passage=1").is_empty());
+    }
+
+    #[test]
+    fn a_key_can_be_the_last_word_of_a_camel_case_name() {
+        let hits = found(r#"{"authToken": "abc", "userPassword":"def"} deviceSerial=ghi APIToken=jkl"#);
+        let values: Vec<&str> = hits.iter().map(|(value, _)| value.as_str()).collect();
+        assert_eq!(values, ["abc", "def", "ghi", "jkl"]);
+    }
+
+    #[test]
+    fn a_pair_as_the_value_is_masked_with_its_quoted_part() {
+        let values = |text: &str| found(text).into_iter().map(|(value, _)| value).collect::<Vec<_>>();
+        assert_eq!(values(r#"digestAuth=username="operator""#), ["username=", "operator"]);
+        assert_eq!(values(r#"httpAuth: user="bob""#), ["user=", "bob"]);
+        assert_eq!(values(r#"x="token=YWJj=""#), ["YWJj="]);
+        let next = r#"x="token=YWJj=" password="abc""#;
+        assert_eq!(values(next), ["YWJj=", " password=", "abc"]);
+        assert_eq!(values(r#"{"token":"YWJj=","mode":"fast"}"#), ["YWJj="]);
+    }
+
+    #[test]
+    fn a_namespace_prefix_is_not_a_key() {
+        let declared = r#"<a xmlns:auth="urn:x"><auth:Password>s3 cret pw</auth:Password><auth:Body>1</auth:Body></a>"#;
+        assert_eq!(found(declared), [("s3 cret pw".to_string(), SensitiveKind::Credential)]);
+        // Without the declaration it can be a pair in angle brackets: more is masked, never less.
+        let values = |text: &str| found(text).into_iter().map(|(value, _)| value).collect::<String>();
+        assert_eq!(values("<password:hunter2>"), "hunter2>");
+        assert_eq!(
+            values("<auth:Password>s3 cret pw</auth:Password>"),
+            "Password>s3 cret pw"
+        );
+        assert_eq!(values("user=<Password>s3 cret pw</Password>"), "<Password>s3 cret pw");
     }
 
     #[test]

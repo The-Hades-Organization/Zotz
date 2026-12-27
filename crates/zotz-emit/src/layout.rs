@@ -9,6 +9,8 @@ use zotz_spec::{
     SizeSpan, Spec, StringEncoding, Structure,
 };
 
+use crate::text::code_span;
+
 /// O que um gerador de texto entrega: arquivos e quantas partes da especificação ficaram só como documentação.
 #[derive(Debug)]
 pub struct Emitted {
@@ -375,7 +377,7 @@ pub(crate) fn describe(spec: &Spec, layout: &Layout<'_>, step: &FieldStep<'_>) -
                 _ => None,
             };
             Some(match source {
-                Some(name) => format!("echo of the request field `{name}`"),
+                Some(name) => format!("echo of the request field {}", code_span(name)),
                 None => "echo of a request field".to_owned(),
             })
         }

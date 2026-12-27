@@ -8,6 +8,8 @@ use std::fmt::Write as _;
 
 use zotz_spec::{Direction, Spec, StateMachine, StateTag, Transition, TransitionTag};
 
+use crate::text::one_line;
+
 /// Formato do diagrama.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DiagramFormat {
@@ -133,13 +135,19 @@ fn node_id(state: &str) -> String {
     format!("n_{cleaned}")
 }
 
-/// Texto entre aspas no Mermaid: a aspa fecharia o rótulo, e `<`/`>` viram marcação.
+/// Texto entre aspas no Mermaid: a aspa fecharia o rótulo, e `<`/`>` viram marcação. Mermaid also reads a
+/// `%%{...}%%` directive or a `%%` comment inside a label, so no `%` is left.
 fn mermaid_text(text: &str) -> String {
-    text.replace('"', "#quot;").replace('<', "#lt;").replace('>', "#gt;")
+    one_line(text)
+        .replace('%', "#37;")
+        .replace('`', "'")
+        .replace('"', "#quot;")
+        .replace('<', "#lt;")
+        .replace('>', "#gt;")
 }
 
 fn dot_quote(text: &str) -> String {
-    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
+    format!("\"{}\"", one_line(text).replace('\\', "\\\\").replace('"', "\\\""))
 }
 
 #[cfg(test)]
