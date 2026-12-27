@@ -4,10 +4,6 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
-### Added
-
-- `corpus/scripts/measure.py` measures the fidelity of a `zotz` binary on the whole corpus and writes the table of [docs/fidelity.md](docs/fidelity.md). The results of each version are kept in `docs/fidelity/`, and CI fails when a figure is not the recorded one.
-
 ## [0.5.1] - 2026-12-27
 
 Zotz can now be installed without compiling. The commands, the specification format and the hooks are the same as in 0.5.0.
