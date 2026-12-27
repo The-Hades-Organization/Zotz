@@ -217,6 +217,7 @@ Test targets (reference simulators, captures, results) live outside the reposito
 
 - [docs/cli.md](docs/cli.md): every command, with examples and exit codes.
 - [docs/stability.md](docs/stability.md): what is stable and how it changes.
+- [docs/upgrading.md](docs/upgrading.md): how to move from 0.5 to a newer version.
 - [docs/roadmap.md](docs/roadmap.md): features by version.
 - [docs/fidelity.md](docs/fidelity.md): fidelity levels and how they are measured.
 - [docs/architecture.md](docs/architecture.md): pipeline and crates.

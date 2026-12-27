@@ -32,6 +32,19 @@ jobs:
       - run: cargo test --workspace
       - name: Corpus fidelity is the recorded one
         run: python3 corpus/scripts/measure.py --zotz target/debug/zotz --check
+      # docs/upgrading.md promises that the files of 0.5 keep working.
+      - name: Files and simulators of 0.5.2 keep working
+        timeout-minutes: 15
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BINARY: zotz-x86_64-unknown-linux-musl
+        run: |
+          mkdir "$RUNNER_TEMP/old" && cd "$RUNNER_TEMP/old"
+          gh release download v0.5.2 --repo The-Hades-Organization/Zotz --pattern "$BINARY" --pattern SHA256SUMS
+          sha256sum --check --ignore-missing SHA256SUMS
+          chmod +x "$BINARY"
+          cd "$GITHUB_WORKSPACE"
+          python3 corpus/scripts/upgrade.py --old "$RUNNER_TEMP/old/$BINARY" --new target/debug/zotz --build
 
   # A interface gráfica tem workspace próprio e exige Rust 1.100 (gpui-kit); fica fora dos jobs acima.
   gui:
