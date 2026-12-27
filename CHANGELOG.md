@@ -4,24 +4,41 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.0.0-rc.2] - 2026-12-27
+
+Second release candidate of 1.0. It has the same code as [0.6.2](https://github.com/The-Hades-Organization/Zotz/releases/tag/v0.6.2), whose notes say what changed since 1.0.0-rc.1. **Do not keep using 1.0.0-rc.1**: it has the security problems that 0.6.2 corrects.
+
+The latest stable version is 0.6.2, and it is the one the README installs. To use the candidate, download the binary and `SHA256SUMS` from this release, and use `v1.0.0-rc.2` as the tag of generated simulators (`--zotz-rev`). A generated simulator gets the fixes only when you build it again.
+
+Coming from 0.5, or if you use a manifest with `decrypt_plugin`, follow the [upgrade guide](https://github.com/The-Hades-Organization/Zotz/blob/v1.0.0-rc.2/docs/upgrading.md). If something that worked stops working, please [open an issue](https://github.com/The-Hades-Organization/Zotz/issues), without captures of private devices.
+
 ## [0.6.2] - 2026-12-27
 
-Update to this version. It is made from the code of 1.0.0-rc.1, so it also has what that candidate added. The specification format and the hooks are the same, and nothing has to be converted. The [notes of the release](https://github.com/The-Hades-Organization/Zotz/releases/tag/v0.6.2) say more about each change.
+Security release for whoever opens files that came from someone else, or shares files after `mask`. All versions up to 0.6.1 are affected, and 1.0.0-rc.1 too. The specification format and the hooks are the same, and nothing has to be converted. It is made from the code of 1.0.0-rc.1, so it also has what that candidate added.
 
 One command can stop working: a manifest with `decrypt_plugin` now needs `--allow-manifest-plugin`. The [upgrade guide](https://github.com/The-Hades-Organization/Zotz/blob/v0.6.2/docs/upgrading.md) says what to look at in your scripts.
 
+### Security
+
+- **A received `manifest.toml` could run any command.** `decrypt_plugin` names a program, and every command that takes `--manifest` with a capture ran it with your user's rights, without asking (`infer`, `view`, `simulate`, `emit` and others, and generated simulators with `--manifest`). Now nothing runs unless the command line has `--allow-manifest-plugin`: without it, the command shows the exact command line of the manifest and exits with code 2. The manifest cannot give this permission itself. `--decrypt-plugin` works as before. If you used a manifest that you did not write, read its `decrypt_plugin`.
+- **Looking at a received folder of simulators could run a program in it.** `zotz sims plan`, `options` and `config`, the MCP tools `sims_plan`, `sims_options`, `sims_configs`, `sims_config_save` and `sims_ui_form`, and the desktop interface when it opened the folder all started the version's executable to read its `--help`. The documentation said that `plan` starts nothing. Now only `run` and `build` run code from the folder. An option that an old executable does not have is refused by `run`, and no longer by `plan`.
+- **`mask` and `export --sanitize` left some credentials in the file**, with no warning. The value was missed in a list or an object (`"password": ["a"]`), in name and value pairs, in JSON written inside a string (`{\"password\": ...}`), in JSON with a line break before it, in percent-encoded text, after `=>`, with spaces around `=`, after the first space or comma of the value, and in URLs (`rtsp://user:password@host`). **Look again at the files you masked with an earlier version and shared.** If one has a credential, change the credential and mask the original again. [docs/sanitizing.md](https://github.com/The-Hades-Organization/Zotz/blob/v0.6.2/docs/sanitizing.md#check-the-file-before-you-share-it) lists what is still not found.
+- **The same commands could miss a value split between two TCP segments** when the capture had a second connection with the same addresses and ports. Each connection is now a stream of its own. When two connections also had the same sequence numbers, or a keep-alive repeated a byte, the frames of one came out with the content of the other. They now keep their own. One limit is left: with more than eight connections that have the same addresses, ports and sequence numbers, a split value can still be missed in the later ones.
+- **A small capture could keep `infer` or `mask` busy for a long time.** `infer` took over 25 seconds on messages of a few thousand fields, and `mask` went through up to 64 MiB for each TCP direction whose sequence numbers had a gap. The work now follows the size of the capture.
+- **Names in a received file could send control sequences to your terminal**, for example to change the clipboard, through `view`, `coverage`, `fidelity`, `diff`, `sims list`, error messages and others. They are now printed as `\u001b`. JSON output has the same values as before.
+- The socket of the desktop interface can be used only by your user, whatever the permissions of its folder.
+
+A simulator you already generated gets these fixes only when you build it again with the 0.6.2 crates; if its `Cargo.toml` names a tag, change it to `v0.6.2`.
+
 ### Added
 
-- `--allow-manifest-plugin`: run the program that a manifest names in `decrypt_plugin`.
+- `--allow-manifest-plugin`, in every command that takes `--manifest` with a capture, and in generated simulators.
 
 ### Changed
 
-- `decrypt_plugin` in a manifest needs `--allow-manifest-plugin`. Without it the command stops with exit code 2 and shows the command that the manifest asks for.
-- `zotz sims plan`, `options` and `config`, the MCP tools other than `sims_run` and `sims_build`, and the desktop interface before *Run* list the simulator options that this Zotz knows, without starting the executable. `zotz sims run` still checks them against the executable.
 - `zotz sims plan` prints the command line quoted for the shell.
-- Control characters in names, paths and messages are printed as `\u001b`. JSON output has the same values as before.
-- `mask` and `export --sanitize` find more ways to write a known key and its value (see [docs/sanitizing.md](https://github.com/The-Hades-Organization/Zotz/blob/v0.6.2/docs/sanitizing.md)), and read a TCP port that is used again as another stream.
-- `infer` takes less time on messages with many fields. A text message of more than 512 tokens gets fields by position.
+- Codes such as `%C3` and `\u00e9` in a masked value stay valid codes.
+- A text message of more than 512 tokens gets fields by position. None in the corpus is near that, and its [figures](https://github.com/The-Hades-Organization/Zotz/blob/v0.6.2/docs/fidelity.md#measured-on-the-corpus) are the same as in 0.6.1.
 
 ## [1.0.0-rc.1] - 2026-12-27
 
