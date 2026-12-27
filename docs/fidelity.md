@@ -181,7 +181,7 @@ The inference and the measure use the same traffic, so these figures say how wel
 What the low figures mean:
 
 - N1 of `twover`: the status and the reading in the response to `get` change from message to message, so the replayed response differs from the recorded one. Every other type is at 100%.
-- N3 of `twover` (v2): the inference links `set` to `get` because of the status byte that changes. The protocol has no such link.
+- N3 of `twover` (v2): the inference links `mode` to the status byte of the `get` response, which changes from message to message. The protocol has no such link.
 - N1 of `xorlen` with the plugin: the simulator does not answer `get_status` (3 of 45 exchanges). It answers when the response does not carry the current `mode`.
 - N1 of `tlsrpc`: `LIST` returns the keys the device holds at that moment, and `GET` the value last set. The inference finds no link from `SET` to them, so the simulator repeats a recorded answer. In 2 of the 20 failures the device refused a `SET` (`ERR read_only`) and the simulator accepted it.
 - N1 of `statusbyte`: in 36 of the 38 failures several requests share a TCP segment and are paired with the responses as a group.
@@ -191,4 +191,4 @@ What the low figures mean:
 - N4 at 0% in `modbus`, `statusbyte` and `xorlen`: these recordings have no unprompted message, every response answers a request. The measure left some responses without their request (5 in `modbus`) and counted them as unprompted.
 - N4 at 0% in `mqtt` and `headermix`: the messages the recording has without a request are not sent by the simulator.
 - N2 of `textrpc-real` (single): the recording has one session, so the state machine has little repetition to generalise from.
-- The other shares below 100% are not explained yet. [Issue 116](https://github.com/The-Hades-Organization/Zotz/issues/116) tracks them.
+- The other shares below 100% are not explained yet. [Issue 116](https://github.com/The-Hades-Organization/Zotz/issues/116) tracks this work.
