@@ -230,3 +230,41 @@ async fn given_more_peers_than_max_sessions_when_relayed_then_the_extra_peer_is_
     assert_eq!(recorded.report.sessions_rejected, 1);
     assert!(recorded.records.iter().all(|record| record.payload != b"dropped"));
 }
+
+/// The device restarts in the middle of the conversation: it stays one session, and no datagram is missing.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn given_a_device_that_goes_away_when_it_comes_back_then_the_session_goes_on() {
+    // An address no other test uses, so that nobody takes the port meanwhile.
+    let device = UdpSocket::bind("127.0.0.77:0").await.expect("bind device");
+    let address = device.local_addr().expect("addr");
+    drop(device);
+    let relay = start(address, |_| {}).await;
+    let client = UdpSocket::bind(loopback()).await.expect("bind client");
+    for payload in [b"first", b"again"] {
+        client.send_to(payload, relay.addr).await.expect("send");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+
+    let device = UdpSocket::bind(address).await.expect("bind the device again");
+    client.send_to(b"later", relay.addr).await.expect("send");
+    let mut buf = [0u8; 16];
+    let (len, from) = tokio::time::timeout(REPLY_WAIT, device.recv_from(&mut buf))
+        .await
+        .expect("a datagram in time")
+        .expect("recv");
+    assert_eq!(&buf[..len], b"later");
+    device.send_to(b"reply", from).await.expect("send");
+    let (len, _) = tokio::time::timeout(REPLY_WAIT, client.recv_from(&mut buf))
+        .await
+        .expect("a reply in time")
+        .expect("recv");
+    assert_eq!(&buf[..len], b"reply");
+
+    let recorded = relay.finish().await;
+    assert_eq!(recorded.sessions().len(), 1);
+    assert_eq!(recorded.report.sessions_accepted, 1);
+    assert_eq!(recorded.report.sessions_failed, 0);
+    let payloads: Vec<&[u8]> = recorded.records.iter().map(|record| &record.payload[..]).collect();
+    assert_eq!(payloads, [&b"first"[..], b"again", b"later", b"reply"]);
+}

@@ -36,7 +36,7 @@ mod udp;
 
 use std::fmt;
 use std::future::Future;
-use std::io;
+use std::io::{self, Write};
 use std::net::SocketAddr;
 #[cfg(unix)]
 use std::path::PathBuf;
@@ -255,7 +255,8 @@ impl Retry {
 
     fn failed(&mut self, what: &str, err: &io::Error) {
         if !self.failing {
-            eprintln!("relay: {what} failed: {err}; trying again");
+            // The relay also goes on when nobody reads its standard error any more.
+            writeln!(io::stderr(), "relay: {what} failed: {err}; trying again").ok();
         }
         self.failing = true;
         self.until = Some(Instant::now() + RETRY_AFTER_ERROR);

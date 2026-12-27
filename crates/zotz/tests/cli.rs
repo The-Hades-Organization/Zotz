@@ -374,7 +374,8 @@ fn a_relay_without_free_descriptors_goes_on_when_there_are_some() {
 
     let dir = workdir("relay-descriptors");
     let recording = dir.join("session.cmzrelay");
-    let control = dir.join("control.sock");
+    // Not in the build folder: the path of a Unix socket has at most 107 bytes.
+    let control = std::env::temp_dir().join(format!("zotz-relay-{}.sock", std::process::id()));
     let device = TcpListener::bind("127.0.0.1:0").expect("bind the device");
     let upstream = device.local_addr().expect("the device address").to_string();
     std::thread::spawn(move || {

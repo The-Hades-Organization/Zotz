@@ -407,6 +407,59 @@ async fn udp_server_answers_each_datagram() {
     timeout(WAIT, task).await.unwrap().unwrap().unwrap();
 }
 
+/// A UDP client whose server restarts: the reply sent meanwhile is lost, and the next request is answered.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_server_that_goes_away_and_comes_back_does_not_stop_the_udp_client() {
+    let (simulator, log) = simulator(udp_plan(DeviceRole::Client), Options::default());
+    // An address no other test uses, so that nobody takes the port meanwhile.
+    let server = UdpSocket::bind("127.0.0.78:0").await.unwrap();
+    let address = server.local_addr().unwrap();
+    let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    socket.connect(address).await.unwrap();
+    let client = socket.local_addr().unwrap();
+    server.send_to(&STATUS_REQUEST, client).await.unwrap();
+    drop(server);
+    let task = tokio::spawn(async move { simulator.dial_udp(socket).await });
+    let refused = |entry: &serde_json::Value| entry["event"] == "error";
+    timeout(WAIT, async {
+        while !log.entries().iter().any(refused) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+
+    let server = UdpSocket::bind(address).await.unwrap();
+    server.connect(client).await.unwrap();
+    server.send(&ACK_REQUEST).await.unwrap();
+    // The reply to the first request can still be on its way.
+    while receive(&server).await != ACK_RESPONSE {}
+    assert!(!task.is_finished());
+    task.abort();
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_udp_client_whose_server_never_comes_back_fails_when_it_goes_idle() {
+    let options = Options {
+        idle_timeout: Duration::from_millis(200),
+        ..Options::default()
+    };
+    let (simulator, _log) = simulator(udp_plan(DeviceRole::Client), options);
+    let server = UdpSocket::bind("127.0.0.79:0").await.unwrap();
+    let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    socket.connect(server.local_addr().unwrap()).await.unwrap();
+    server
+        .send_to(&STATUS_REQUEST, socket.local_addr().unwrap())
+        .await
+        .unwrap();
+    drop(server);
+
+    let ended = timeout(WAIT, simulator.dial_udp(socket)).await.unwrap();
+    assert!(matches!(ended, Err(SimError::Io(_))), "{ended:?}");
+}
+
 /// The first reply is longer than a datagram can be.
 #[derive(Default)]
 struct FirstReplyTooLong(AtomicBool);
