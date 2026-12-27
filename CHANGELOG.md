@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- Zotz is on crates.io, starting with 1.0.1: `cargo install zotz --locked` installs it, with Rust 1.88 or newer and a C linker. `emit simulator` still needs `--zotz-path` or `--zotz-git`.
+
 ## [1.0.1] - 2026-12-27
 
 Corrections, most of them in `relay`. The specification format, the options and the hooks are the same as in 1.0.0, and so are the figures of the corpus. Nothing has to be converted, and generated simulators can stay as they are.

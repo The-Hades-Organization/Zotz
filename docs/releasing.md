@@ -12,15 +12,16 @@ For maintainers. Each version is a tag on a commit of `main` whose CI is green; 
 
 Only the owner of the project publishes, by hand. Nothing in the repository does it: the `package` job of CI builds every crate from its package and runs `cargo publish --workspace --locked --dry-run` without a token.
 
-A published version cannot be replaced or deleted, only yanked. For the first publication:
+A published version cannot be replaced or deleted, only yanked. The first version there is 1.0.1. For each version:
 
-1. After the GitHub release is checked, on the tag, with a clean checkout and the Rust version of CI (`RUST_TOOLCHAIN` in `ci.yml`; `--workspace` needs Cargo 1.90 or newer), run `cargo publish --workspace --locked --dry-run`, and then `cargo publish --workspace --locked` with a token that can publish new crates. Cargo uploads the crates in an order that respects their dependencies, such as:
+1. After the GitHub release is checked, on the tag, with a clean checkout and the Rust version of CI (`RUST_TOOLCHAIN` in `ci.yml`; `--workspace` needs Cargo 1.90 or newer), run `cargo publish --workspace --locked --dry-run`, and then `cargo publish --workspace --locked` with a token that can publish updates. Cargo uploads the crates in an order that respects their dependencies, such as:
 
    `zotz-spec`, `zotz-capture`, `zotz-infer`, `zotz-sim`, `zotz-emit`, `zotz-review`, `zotz-sims`, `zotz`
 
-   Expect it to stop partway: by default crates.io accepts five new crates and then one every ten minutes, and there are eight. Do not run `--workspace` again, because it fails on the crates already published. Wait as long as crates.io says and publish the others one at a time with `cargo publish --locked -p <crate>`, in the order above. Asking crates.io for a higher limit beforehand avoids it.
+   If it stops partway, do not run `--workspace` again, because it fails on the crates already published. Publish the others one at a time with `cargo publish --locked -p <crate>`, in the order above.
+
+   A crate with a new name needs a token that can publish new crates. By default crates.io accepts five new crates and then one every ten minutes: wait as long as it says.
 2. In an empty folder, check `cargo install zotz --locked` and `zotz --version`.
 3. Revoke the token.
-4. In a pull request, add `cargo install zotz --locked` to both READMEs, and correct what this section says about the first publication.
 
-`emit simulator` keeps asking for `--zotz-path` or `--zotz-git`. Generating crates that depend on the published version is a separate change, possible once the version is out.
+`emit simulator` keeps asking for `--zotz-path` or `--zotz-git`. Generating crates that depend on the published version is a separate change.

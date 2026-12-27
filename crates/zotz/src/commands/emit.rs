@@ -428,8 +428,8 @@ fn zotz_source(args: &SimulatorArgs) -> Result<ZotzSource, CliError> {
         }
         (None, Some(_), None) => Err(CliError::usage("--zotz-git needs --zotz-rev")),
         (Some(_), Some(_), _) => Err(CliError::usage("--zotz-path and --zotz-git are exclusive")),
-        // Without a source there is nothing to write in `Cargo.toml`. A dependency by version would run the code of
-        // whoever holds these names on crates.io.
+        // Without a source there is nothing to write in `Cargo.toml`. A dependency on the version
+        // from crates.io is not offered yet.
         (None, None, _) => Err(CliError::usage(
             "the generated crate needs a source for `zotz-sim` and `zotz-spec`: pass --zotz-path DIR (a local \
              checkout), or --zotz-git URL with --zotz-rev REV",

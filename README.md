@@ -26,7 +26,13 @@ install -Dm755 zotz-x86_64-unknown-linux-musl ~/.local/bin/zotz
 
 On aarch64, replace `x86_64` with `aarch64`. `~/.local/bin` has to be in your `PATH`. To update, run the same commands again and read the [upgrade guide](docs/upgrading.md).
 
-Zotz is not on crates.io yet, so `cargo install zotz` does not find it. You can also build it from the repository, with Rust 1.88 or newer:
+With Rust 1.88 or newer and a C linker, you can also install it from crates.io:
+
+```sh
+cargo install zotz --locked
+```
+
+Or build it from the repository:
 
 ```sh
 git clone --branch v1.0.1 https://github.com/The-Hades-Organization/Zotz zotz

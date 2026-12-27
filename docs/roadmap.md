@@ -174,7 +174,7 @@ No new feature: 1.0.0 has the code of 1.0.0-rc.3 and 0.6.3.
 | Area | Change |
 |---|---|
 | Upgrade | Guide from 0.5 ([upgrading.md](upgrading.md)), checked in CI with the published 0.5.2 |
-| Packaging | The crates are packaged in CI, ready for a first publication on crates.io ([releasing.md](releasing.md)) |
+| Packaging | The crates are packaged in CI, and are on crates.io since 1.0.1 ([releasing.md](releasing.md)) |
 
 ## After 1.0
 
