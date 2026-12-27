@@ -2,6 +2,8 @@
 
 use std::fmt::Write as _;
 
+use crate::text::is_unprintable;
+
 /// Texto entre aspas duplas, escapando o que quebraria o literal.
 pub(crate) fn lua_str(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 2);
@@ -11,7 +13,7 @@ pub(crate) fn lua_str(text: &str) -> String {
             '"' => out.push_str("\\\""),
             '\\' => out.push_str("\\\\"),
             // Escape decimal: o Lua do Wireshark (5.2) não conhece `\u{...}`.
-            control if control.is_control() => {
+            control if is_unprintable(control) => {
                 let mut buffer = [0u8; 4];
                 for byte in control.encode_utf8(&mut buffer).bytes() {
                     let _ = write!(out, "\\{byte:03}");
