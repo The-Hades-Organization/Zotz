@@ -6,8 +6,12 @@ The specification is one JSON file, the single source of every Zotz output ([arc
 
 `schema_version` is the first key of the file and the only thing a reader checks before interpreting the rest. The current version is **1**.
 
-- A reader that finds another number stops with `unsupported schema version`, without trying to read the remaining keys.
 - Adding an optional key or an enum value does not change the version. Removing a key, renaming one or changing what it means does.
+- Every version of Zotz reads the files of all earlier schema versions. An older file is upgraded in memory; it changes on disk only when a command writes it (`review`, `mask`).
+- A file with a newer schema version is refused with `unsupported schema version`, without trying to read the remaining keys.
+- Within the same schema version, a file from a newer Zotz can have an optional key this one does not know. The key is ignored, and is lost if this Zotz writes the file again. An enum value it does not know is an error that names it. Use the Zotz that wrote the file, or a newer one.
+
+Files written by earlier releases are kept in `crates/zotz-spec/tests/written_by/` and read by the tests.
 
 ## Shape
 

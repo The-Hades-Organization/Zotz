@@ -20,6 +20,24 @@ use crate::timing::TimingModel;
 /// Versão do esquema do arquivo. Mudança incompatível sobe o número; acrescentar campo opcional ou variante não sobe.
 pub const SCHEMA_VERSION: u32 = 1;
 
+/// Turns a file of one schema version into the next one, before the model reads it.
+type Upgrade = fn(&mut serde_json::Value) -> Result<(), SpecError>;
+
+/// One upgrade per earlier version, oldest first: the one at index 0 turns version 1 into 2. The length follows
+/// [`SCHEMA_VERSION`], so a new version does not compile without the upgrade of the one before it.
+const UPGRADES: [Upgrade; SCHEMA_VERSION as usize - 1] = [];
+
+/// `file`, written in version `found`, after every upgrade from there on.
+fn upgraded(mut file: serde_json::Value, found: u32, upgrades: &[Upgrade]) -> Result<serde_json::Value, SpecError> {
+    let mut version = found;
+    for upgrade in upgrades.iter().skip(found.saturating_sub(1) as usize) {
+        upgrade(&mut file)?;
+        version += 1;
+        file["schema_version"] = version.into();
+    }
+    Ok(file)
+}
+
 /// A especificação inteira: o arquivo que todas as saídas do Zotz leem.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Spec {
@@ -104,13 +122,18 @@ impl Spec {
     /// Lê e valida uma especificação em JSON.
     pub fn from_json(text: &str) -> Result<Self, SpecError> {
         let probe: VersionProbe = serde_json::from_str(text)?;
-        if probe.schema_version != SCHEMA_VERSION {
+        let found = probe.schema_version;
+        if !(1..=SCHEMA_VERSION).contains(&found) {
             return Err(SpecError::UnsupportedSchemaVersion {
-                found: probe.schema_version,
+                found,
                 supported: SCHEMA_VERSION,
             });
         }
-        let spec: Self = serde_json::from_str(text)?;
+        let spec: Self = if found == SCHEMA_VERSION {
+            serde_json::from_str(text)?
+        } else {
+            serde_json::from_value(upgraded(serde_json::from_str(text)?, found, &UPGRADES)?)?
+        };
         spec.validate()?;
         Ok(spec)
     }
@@ -502,4 +525,29 @@ fn validate_data(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn given_a_file_of_an_earlier_version_when_upgraded_then_only_the_missing_steps_run_in_order() {
+        let first: Upgrade = |file| {
+            file["steps"] = json!("1");
+            Ok(())
+        };
+        let second: Upgrade = |file| {
+            let steps = file["steps"].as_str().unwrap_or("-").to_owned();
+            file["steps"] = json!(steps + "2");
+            Ok(())
+        };
+        let upgrades = [first, second];
+        let from = |found: u32| upgraded(json!({"schema_version": found}), found, &upgrades).unwrap();
+        assert_eq!(from(1), json!({"schema_version": 3, "steps": "12"}));
+        assert_eq!(from(2), json!({"schema_version": 3, "steps": "-2"}));
+        assert_eq!(from(3), json!({"schema_version": 3}));
+    }
 }
