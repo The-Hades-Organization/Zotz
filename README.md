@@ -10,7 +10,7 @@ Zotz turns captured traffic into a device simulator. Give it a pcap of a device 
 
 [Website](https://zotz-hades.vercel.app)
 
-> **Status:** release candidate of 1.0. The latest stable version is 0.6.3, and the candidate is [1.0.0-rc.3](https://github.com/The-Hades-Organization/Zotz/releases/tag/v1.0.0-rc.3). The specification file, the command line and the hooks are [stable](docs/stability.md). Fidelity depends on the protocol: see the [measured results](#measured-results) before relying on a simulator. Known limits are in [CHANGELOG.md](CHANGELOG.md) and the next steps in [docs/roadmap.md](docs/roadmap.md).
+> **Status:** stable, version 1.0.0. The specification file, the command line and the hooks [change incompatibly only in a new major version](docs/stability.md). Fidelity depends on the protocol: see the [measured results](#measured-results) before relying on a simulator. Known limits are in [CHANGELOG.md](CHANGELOG.md) and the next steps in [docs/roadmap.md](docs/roadmap.md).
 
 The project was called Camazotz until version 0.5.0. *Zotz* is the word for bat in several Mayan languages, and Camazotz is the bat god of Xibalba. A bat understands a space it cannot see from the echo that comes back; Zotz does the same with protocols.
 
@@ -27,19 +27,17 @@ install -Dm755 zotz-x86_64-unknown-linux-musl ~/.local/bin/zotz
 On aarch64, replace `x86_64` with `aarch64`. `~/.local/bin` has to be in your `PATH`. You can also build it from the repository with Rust 1.88 or newer. CI only tests Linux:
 
 ```sh
-git clone --branch v0.6.3 https://github.com/The-Hades-Organization/Zotz zotz
+git clone --branch v1.0.0 https://github.com/The-Hades-Organization/Zotz zotz
 cd zotz
 cargo install --locked --path crates/zotz
 ```
-
-These commands install the stable version. To try the candidate, use `releases/download/v1.0.0-rc.3` instead of `releases/latest/download` in the first one, and `v1.0.0-rc.3` wherever this page says `v0.6.3`.
 
 The binary has every command, with these limits:
 
 | To do this | You also need |
 |---|---|
 | Infer, simulate, measure, compare, review, write the dissector, the Kaitai description, the parser source and the reports | Nothing |
-| `emit simulator` | The source of the Zotz crates, which the generated crate depends on: a clone (`--zotz-path DIR`), or the repository at a tag (`--zotz-git https://github.com/The-Hades-Organization/Zotz --zotz-rev v0.6.3`) |
+| `emit simulator` | The source of the Zotz crates, which the generated crate depends on: a clone (`--zotz-path DIR`), or the repository at a tag (`--zotz-git https://github.com/The-Hades-Organization/Zotz --zotz-rev v1.0.0`) |
 | Compile the generated simulator (`emit simulator --build`, `sims build`) | Rust 1.88 or newer and a C linker. The executable that comes out needs neither, nor the source |
 | `capture`, from a network interface | A build from the repository with `--features live` and libpcap. `relay` works in the binary |
 | The desktop interface | A build from [`gui/`](docs/sims-manager.md#the-desktop-interface), with Rust 1.100 or newer and the system libraries listed there |
@@ -49,7 +47,7 @@ The binary has every command, with these limits:
 The examples use the captures of the repository. Clone it to follow them, also when you installed the binary:
 
 ```sh
-git clone --depth 1 --branch v0.6.3 https://github.com/The-Hades-Organization/Zotz zotz
+git clone --depth 1 --branch v1.0.0 https://github.com/The-Hades-Organization/Zotz zotz
 cd zotz
 ```
 
@@ -162,7 +160,7 @@ Share of the exchanges that pass at each level, on part of the [test corpus](cor
 
 `-` means that the level does not apply or could not be measured. In `modbus` and `statusbyte`, N4 is zero because Zotz left some recorded responses without their request and counted them as unprompted messages. Of the 31 corpus folders, 21 measure 100% in N1. The [full table](docs/fidelity.md#measured-on-the-corpus) has all of them, with the counts and the commands.
 
-These figures come from `zotz infer` followed by `zotz fidelity` on the same capture, with version 0.6.3. They say how well the simulator reproduces what was recorded, not how it answers requests that were never captured. Most of the corpus is synthetic, made for this project.
+These figures come from `zotz infer` followed by `zotz fidelity` on the same capture, with version 1.0.0. They say how well the simulator reproduces what was recorded, not how it answers requests that were never captured. Most of the corpus is synthetic, made for this project.
 
 ## When to use it
 
