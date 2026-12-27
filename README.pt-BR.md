@@ -193,7 +193,7 @@ Ver [docs/architecture.md](docs/architecture.md).
 
 - Tráfego cifrado sem a chave é detectado e avisado, não analisado.
 - A lógica interna do dispositivo (N5) e o que nunca apareceu numa captura não são inferidos.
-- O Zotz só aprende com tráfego gravado. Sondar o dispositivo para aprender mais e reenviar mensagens alteradas ainda não existem; estão planejados para [depois da 1.0](docs/roadmap.md#after-10). `diff`, `fidelity` e `accept` podem enviar requisições a um dispositivo, mas só ao que você indicar.
+- O Zotz só aprende com tráfego gravado. Sondar o dispositivo para aprender mais e reenviar mensagens alteradas ainda não existem; estão planejados para [depois da 1.0](docs/roadmap.md#after-10). `diff`, `fidelity` e `accept` podem enviar requisições a um dispositivo: o do endereço que você indicar ou, com `--allow-active`, o primeiro que se conectar à porta que você abrir.
 
 ## Uso responsável
 

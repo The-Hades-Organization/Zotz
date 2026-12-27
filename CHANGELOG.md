@@ -6,9 +6,9 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [0.6.0] - 2026-12-27
 
-This version only stabilises. The specification file, the command line and the hooks are stable from now on: [docs/stability.md](docs/stability.md) says what that covers and how it can change.
+This version only stabilises. The specification file, the command line and the hooks are stable from now on: [docs/stability.md](https://github.com/The-Hades-Organization/Zotz/blob/v0.6.0/docs/stability.md) says what that covers and how it can change.
 
-If you are on 0.5.1 or older, first follow the Security section of [0.5.2](#052---2026-12-27): it says which generated crates to make again and which shared files to look at.
+If you are on 0.5.1 or older, first follow the Security section of [0.5.2](https://github.com/The-Hades-Organization/Zotz/releases/tag/v0.5.2): it says which generated crates to make again and which shared files to look at.
 
 Specifications, hooks and generated crates of 0.5 keep working, and nothing has to be converted. A simulator you already generated gets the fixes below only when you build it again with the 0.6.0 crates; if its `Cargo.toml` names a tag, change it to `v0.6.0`. Check these three points:
 
@@ -18,16 +18,16 @@ Specifications, hooks and generated crates of 0.5 keep working, and nothing has 
 
 ### Added
 
-- [docs/stability.md](docs/stability.md), and tests that compare the commands, the options and the hook API with what is promised there.
+- [docs/stability.md](https://github.com/The-Hades-Organization/Zotz/blob/v0.6.0/docs/stability.md), and tests that compare the commands, the options and the hook API with what is promised there.
 - Specifications of earlier schema versions are read and upgraded in memory. There is still only version 1; files written by 0.5.1 are kept in the tests. The error for a newer version says that the file comes from a newer Zotz.
-- `corpus/scripts/measure.py` measures the fidelity of a `zotz` binary on the whole corpus and writes the table of [docs/fidelity.md](docs/fidelity.md#measured-on-the-corpus). The results of each version are kept in `docs/fidelity/`, and CI fails when a figure is not the recorded one.
-- [docs/sanitizing.md](docs/sanitizing.md#check-the-file-before-you-share-it) says what masking does not find, and that the file has to be checked before it is shared.
-- [docs/cli.md](docs/cli.md) lists every exit code and the top-level keys of the `--json` outputs.
+- `corpus/scripts/measure.py` measures the fidelity of a `zotz` binary on the whole corpus and writes the table of [docs/fidelity.md](https://github.com/The-Hades-Organization/Zotz/blob/v0.6.0/docs/fidelity.md#measured-on-the-corpus). The results of each version are kept in `docs/fidelity/`, and CI fails when a figure is not the recorded one.
+- [docs/sanitizing.md](https://github.com/The-Hades-Organization/Zotz/blob/v0.6.0/docs/sanitizing.md#check-the-file-before-you-share-it) says what masking does not find, and that the file has to be checked before it is shared.
+- [docs/cli.md](https://github.com/The-Hades-Organization/Zotz/blob/v0.6.0/docs/cli.md) lists every exit code and the top-level keys of the `--json` outputs.
 
 ### Changed
 
 - The old option names `--camazotz-path`, `--camazotz-git` and `--camazotz-rev` still work and now print a warning with the new name.
-- Active learning, mutated resend, serial, CAN, USB and eBPF moved to after 1.0 in the [roadmap](docs/roadmap.md#after-10).
+- Active learning, mutated resend, serial, CAN, USB and eBPF moved to after 1.0 in the [roadmap](https://github.com/The-Hades-Organization/Zotz/blob/v0.6.0/docs/roadmap.md#after-10).
 
 ### Fixed
 

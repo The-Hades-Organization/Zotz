@@ -201,7 +201,7 @@ See [docs/architecture.md](docs/architecture.md).
 
 - Encrypted traffic without the key is detected and reported, not analysed.
 - The internal logic of a device (N5) and anything that never appeared in a capture are not inferred.
-- Zotz learns only from traffic that was recorded. Probing the device to learn more, and resending changed messages, do not exist yet; they are planned for [after 1.0](docs/roadmap.md#after-10). `diff`, `fidelity` and `accept` can send requests to a device, but only to the one you name.
+- Zotz learns only from traffic that was recorded. Probing the device to learn more, and resending changed messages, do not exist yet; they are planned for [after 1.0](docs/roadmap.md#after-10). `diff`, `fidelity` and `accept` can send requests to a device: the one whose address you give or, with `--allow-active`, the first one that connects to the port you open.
 
 ## Responsible use
 
