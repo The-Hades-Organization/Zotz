@@ -8840,7 +8840,7 @@ dependencies = [
 
 [[package]]
 name = "zotz-capture"
-version = "0.6.3"
+version = "1.0.0-rc.3"
 dependencies = [
  "memmap2",
  "regex",
@@ -8851,7 +8851,7 @@ dependencies = [
 
 [[package]]
 name = "zotz-infer"
-version = "0.6.3"
+version = "1.0.0-rc.3"
 dependencies = [
  "serde_json",
  "zotz-capture",
@@ -8860,7 +8860,7 @@ dependencies = [
 
 [[package]]
 name = "zotz-sim"
-version = "0.6.3"
+version = "1.0.0-rc.3"
 dependencies = [
  "clap",
  "serde",
@@ -8876,7 +8876,7 @@ dependencies = [
 
 [[package]]
 name = "zotz-sims"
-version = "0.6.3"
+version = "1.0.0-rc.3"
 dependencies = [
  "clap",
  "serde",
@@ -8888,7 +8888,7 @@ dependencies = [
 
 [[package]]
 name = "zotz-sims-gui"
-version = "0.6.3"
+version = "1.0.0-rc.3"
 dependencies = [
  "gpui-kit",
  "image",
@@ -8898,7 +8898,7 @@ dependencies = [
 
 [[package]]
 name = "zotz-spec"
-version = "0.6.3"
+version = "1.0.0-rc.3"
 dependencies = [
  "serde",
  "serde_json",

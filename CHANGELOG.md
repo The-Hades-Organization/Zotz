@@ -4,9 +4,37 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.0.0-rc.3] - 2026-12-27
+
+Third release candidate of 1.0. It has the same code as [0.6.3](https://github.com/The-Hades-Organization/Zotz/releases/tag/v0.6.3), whose notes say what changed since 1.0.0-rc.2. If you use 1.0.0-rc.1 or 1.0.0-rc.2, move to this one.
+
+The latest stable version is 0.6.3, and it is the one the README installs. To use the candidate, download the binary and `SHA256SUMS` from this release, and use `v1.0.0-rc.3` as the tag of generated simulators (`--zotz-rev`). A generated simulator gets the fixes only when you build it again.
+
+Coming from an earlier version, follow the [upgrade guide](https://github.com/The-Hades-Organization/Zotz/blob/v1.0.0-rc.3/docs/upgrading.md). If something that worked stops working, please [open an issue](https://github.com/The-Hades-Organization/Zotz/issues), without captures of private devices.
+
 ## [0.6.3] - 2026-12-27
 
-`mask` and `export --sanitize` find a secret in more forms, listed in [Sanitizing captures and specifications](https://github.com/The-Hades-Organization/Zotz/blob/v0.6.3/docs/sanitizing.md). New files are created for their owner only, as the [upgrade guide](https://github.com/The-Hades-Organization/Zotz/blob/v0.6.3/docs/upgrading.md) says. The [release notes](https://github.com/The-Hades-Organization/Zotz/releases/tag/v0.6.3) say more.
+For whoever shares files after `mask`, or uses Zotz on a computer with other users. The specification format, the command line and the hooks are the same, and nothing has to be converted. The figures of the corpus are the same as in 0.6.2.
+
+### Changed
+
+- **New files are for their owner only.** Zotz created its files with the default permissions of the system, which on most systems let every user of the computer read them. They can hold captured traffic: recordings of `relay`, captures, exports, specifications, reports, generated code, and the logs and state of simulators. Now they are created with mode 0600, and the folders with 0700.
+  - A file or folder that already exists keeps its permissions, also when Zotz writes it again. Look at the ones that earlier versions left: `chmod 600 session.rec`.
+  - If another user or service reads files made by Zotz, see the [upgrade guide](https://github.com/The-Hades-Organization/Zotz/blob/v0.6.3/docs/upgrading.md).
+  - A generated simulator gets this only when you build it again.
+
+### Fixed
+
+- `mask` and `export --sanitize` left these values as they were, and now mask them:
+  - the value of `jwt`, when it has ten characters or more;
+  - the value of `pin`, `pincode` and `pin_code`, when it looks like a code (`PIN=4821`). `"pin": 13` and `GPIO13` stay as they are;
+  - `password.value=abc`;
+  - a JSON key written with codes, as in `{"pass\u0077ord": "abc"}`;
+  - name and value pairs in XML: `<param name="password" value="abc"/>`, `<name>password</name><value>abc</value>` and `<Token><Value>abc</Value></Token>`.
+
+Text beside one of these names can be masked too, as in `<string name="password">Type your password</string>`.
+
+If you shared a masked file that can have one of these, look at it again. `password|abc` is still not masked, because lists of names and headers of tables are written the same way. [Sanitizing captures and specifications](https://github.com/The-Hades-Organization/Zotz/blob/v0.6.3/docs/sanitizing.md) lists what needs a rule of your own.
 
 ## [1.0.0-rc.2] - 2026-12-27
 
