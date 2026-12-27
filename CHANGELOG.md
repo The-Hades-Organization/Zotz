@@ -7,7 +7,6 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Fixed
 
 - Message type ids, field names, state ids and JSON paths with line breaks, quotes or backticks are written correctly by every `emit` output, the report and the diagrams.
-- Message types whose id is a name the output uses for itself (`message`, `byte`), or that differ only in case or punctuation (`a`, `A`, `a_2`), get different names in the output of `emit fuzz`, `emit nom` and `emit simulator`. Before, the generated crate did not compile, or the grammar kept only one of them.
 - `emit fuzz` refuses message types that take more than 4 MiB together, instead of running out of memory.
 
 ## [0.5.1] - 2026-12-27
