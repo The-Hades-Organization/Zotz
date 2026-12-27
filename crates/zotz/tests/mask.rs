@@ -155,18 +155,6 @@ fn mask_reports_json_without_values() {
 }
 
 #[test]
-fn mask_rejects_an_unrecognised_input() {
-    let dir = workdir("garbage");
-    let input = dir.join("garbage.bin");
-    std::fs::write(&input, b"not any supported file").unwrap();
-
-    let result = zotz(&["mask", "-o", as_str(&dir.join("out")), as_str(&input)]);
-
-    assert_eq!(result.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&result.stderr).contains("not a capture"));
-}
-
-#[test]
 fn mask_names_the_problem_of_a_specification_it_cannot_read() {
     let dir = workdir("newer-spec");
     let input = dir.join("newer.json");
@@ -177,4 +165,16 @@ fn mask_names_the_problem_of_a_specification_it_cannot_read() {
     assert_eq!(result.status.code(), Some(1));
     let printed = String::from_utf8_lossy(&result.stderr);
     assert!(printed.contains("unsupported schema version 99"), "{printed}");
+}
+
+#[test]
+fn mask_rejects_an_unrecognised_input() {
+    let dir = workdir("garbage");
+    let input = dir.join("garbage.bin");
+    std::fs::write(&input, b"not any supported file").unwrap();
+
+    let result = zotz(&["mask", "-o", as_str(&dir.join("out")), as_str(&input)]);
+
+    assert_eq!(result.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&result.stderr).contains("not a capture"));
 }
