@@ -4,7 +4,7 @@
 
 use zotz_spec::SensitiveKind;
 
-use crate::mask_json::find_json_containers;
+use crate::mask_nested::find_json_containers;
 use crate::mask_text::find_text_forms;
 use crate::mask_xml::{Prefixes, find_xml_values};
 

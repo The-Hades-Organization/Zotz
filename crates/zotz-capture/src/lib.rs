@@ -11,7 +11,7 @@ mod live;
 mod mask;
 mod mask_detect;
 mod mask_json;
-mod mask_json;
+mod mask_nested;
 mod mask_rules;
 mod mask_spec;
 mod mask_text;

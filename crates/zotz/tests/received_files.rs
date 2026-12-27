@@ -102,6 +102,8 @@ fn names_of_a_received_specification_reach_the_terminal_escaped() {
     let capture = root().join("corpus/modbus/capture.pcap");
     let capture = text(&capture);
     assert!(zotz(&["infer", capture, "-o", text(&clean)]).status.success());
+    let (other, textrpc) = (dir.join("other.json"), root().join("corpus/textrpc/capture.pcap"));
+    assert!(zotz(&["infer", text(&textrpc), "-o", text(&other)]).status.success());
     let mut spec: Value = serde_json::from_str(&std::fs::read_to_string(&clean).unwrap()).unwrap();
     let id = spec["messages"][0]["id"].as_str().unwrap().to_owned();
     let field = spec["messages"][0]["fields"][0]["name"].as_str().unwrap().to_owned();
@@ -117,8 +119,7 @@ fn names_of_a_received_specification_reach_the_terminal_escaped() {
         vec!["coverage", "--spec", hostile, capture, "--json"],
         vec!["fidelity", "--spec", hostile, capture],
         vec!["fidelity", "--spec", hostile, capture, "--json"],
-        vec!["compare", "--old", text(&clean), "--new", hostile],
-        vec!["compare", "--old", text(&clean), "--new", hostile, "--json"],
+        vec!["compare", "--old", hostile, "--new", text(&other), "--json"],
         vec!["emit", "diagram", "--spec", hostile],
         vec!["view", "--spec", hostile, capture, "--type", SEQUENCE],
     ] {

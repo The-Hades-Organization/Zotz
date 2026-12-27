@@ -8,7 +8,7 @@ use crate::mask_detect::{
     CREDENTIAL_KEYS, SERIAL_KEYS, Span, camel_boundary, is_json_literal, is_secret_key, is_word, key_at_end, key_kind,
     skip_spaces, starts_with_ignore_case, value_extent,
 };
-use crate::mask_json::{backslashes, is_space, quote_at, string_end};
+use crate::mask_nested::{backslashes, is_space, quote_at, string_end};
 use crate::mask_xml::Prefixes;
 
 /// Longest text before a key that is read to tell whether the key opens its line.
