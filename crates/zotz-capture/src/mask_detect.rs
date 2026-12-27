@@ -705,7 +705,7 @@ mod tests {
             let at = if codes && form.contains("%%") {
                 form.find("%%").unwrap()
             } else if codes {
-                form.rfind(|c| c == '%').unwrap()
+                form.rfind('%').unwrap()
             } else {
                 form.find('%').unwrap()
             };

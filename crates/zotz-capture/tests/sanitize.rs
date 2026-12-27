@@ -310,7 +310,7 @@ fn syn_frame(sequence: u32) -> Vec<u8> {
 fn sanitized_payloads(name: &str, frames: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
     let path = scratch(name);
     let frames: Vec<SanitizedFrame> = (0..).zip(frames).map(|(at, data)| frame_of(data, at)).collect();
-    write_pcap(&path, LinkType::Ethernet, &frames).unwrap();
+    write_pcap(&mut std::fs::File::create(&path).unwrap(), LinkType::Ethernet, &frames).unwrap();
     let mut masker = Masker::new(MaskRules::builtin(), 7);
     let sanitized = sanitize_capture(&Capture::open(&path).unwrap(), &mut masker).unwrap();
     std::fs::remove_file(&path).unwrap();
