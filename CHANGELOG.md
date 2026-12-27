@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-27
+
+Security release. The commands, the specification format and the hooks are the same as in 0.5.1.
+
+### Security
+
+- A crafted specification could put its own Rust code in the crates written by `emit simulator` and `emit nom`: a line break in a message type id or in a field name ended the comment it was written in. The code ran with the generated program or its tests. All versions up to 0.5.1 are affected. If you generated a crate from a specification you did not make, generate it again with 0.5.2, and look at the old one before running it.
+- The same kind of text could change the configuration of a Mermaid diagram (`emit diagram` and the report), add HTML to the page the Kaitai compiler makes from the `.ksy`, and put links and remote images in the report.
+- `mask` and `export --sanitize` left credentials, tokens and serials in clear when they were the text of an XML element (`<Password>`, `<ns:Token>`) or had a camel case key (`authToken`). If you shared a capture of a protocol that uses either, look for them in the shared file and change what leaked.
+- A specification with very long fields made `emit fuzz` run out of memory.
+
 ### Fixed
 
 - Message type ids, field names, state ids and JSON paths with line breaks, quotes or backticks are written correctly by every `emit` output, the report and the diagrams.
