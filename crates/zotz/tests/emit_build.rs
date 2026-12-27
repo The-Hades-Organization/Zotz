@@ -185,7 +185,7 @@ fn given_no_cargo_in_path_when_building_then_the_crate_is_kept_and_the_error_say
     assert!(out.join("Cargo.toml").is_file());
 }
 
-/// A dependency by version would run the code of whoever holds the names on crates.io.
+/// The generated crate does not depend on a version from crates.io: the caller names the source.
 #[test]
 fn given_no_source_when_emitting_then_it_is_a_usage_error_and_nothing_is_written() {
     for (name, extra) in [("no-source", &[][..]), ("no-source-build", &["--build"][..])] {
