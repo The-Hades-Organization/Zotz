@@ -460,3 +460,18 @@ fn connections_with_the_same_numbers_keep_their_content() {
     assert_eq!(payloads[3], b"GET / HTTP/1.1");
     assert_eq!(payloads[4], b"\r\nHost: x\r\n");
 }
+
+#[test]
+fn a_keep_alive_does_not_split_a_value() {
+    let payloads = sanitized_payloads(
+        "keep-alive.pcap",
+        vec![
+            tcp_frame(true, 1001, b"password=S3c"),
+            tcp_frame(true, 1012, b"\0"),
+            tcp_frame(true, 1013, b"r3tAA&x=1"),
+        ],
+    );
+    assert!(payloads[0].starts_with(b"password=") && !contains(&payloads[0], b"S3c"));
+    assert_eq!(payloads[1], b"\0");
+    assert!(payloads[2].ends_with(b"&x=1") && !contains(&payloads[2], b"r3tAA"));
+}

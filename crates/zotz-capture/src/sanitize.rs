@@ -503,7 +503,7 @@ fn mask_flow(frames: &mut [(SanitizedFrame, Layout)], flow: &Flow, masker: &mut 
     }
 }
 
-/// Masks the segments as one stream, where the last one captured has each byte. Returns the ones it left as they were,
+/// Masks the segments as one stream, where the first one captured has each byte. Returns the ones it left as they were,
 /// because another one has different bytes in their place.
 fn mask_stream<'a>(
     frames: &mut [(SanitizedFrame, Layout)],
@@ -531,7 +531,8 @@ fn mask_stream<'a>(
         covered = Some(end.max(segment.offset + size as i64));
     }
     let mut stream = vec![0u8; length];
-    for (segment, place) in segments.iter().zip(&places) {
+    // From the last to the first, which is the one that stays: a keep-alive repeats a byte with another value.
+    for (segment, place) in segments.iter().zip(&places).rev() {
         stream[*place..place + segment.end - segment.start]
             .copy_from_slice(&frames[segment.frame].0.data[segment.start..segment.end]);
     }
