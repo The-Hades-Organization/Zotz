@@ -5,8 +5,8 @@
 | You have | What to do |
 |---|---|
 | 0.6.3 or 1.0.0-rc.3 | Install the new binary. Nothing else changes |
-| 0.6.2 or 1.0.0-rc.2 | The same, and read about the permissions of new files in [step 3](#steps). Look again at the files you masked: 1.0.0 finds [more forms](../CHANGELOG.md#063---2026-12-27) |
-| 0.6.0, 0.6.1 or 1.0.0-rc.1 | The same as from 0.6.2, and read the *Security* section of [0.6.2](../CHANGELOG.md#062---2026-12-27). Build your generated simulators again ([step 5](#steps)) |
+| 0.6.2 or 1.0.0-rc.2 | The same, and read about the permissions of new files in [step 3](#steps). Look again at the files you masked: 1.0.0 finds [more forms](../CHANGELOG.md#063---2026-12-27). Build your generated simulators again ([step 5](#steps)): the old ones create logs and state with the default permissions of the system |
+| 0.6.0, 0.6.1 or 1.0.0-rc.1 | The same as from 0.6.2, and read the *Security* section of [0.6.2](../CHANGELOG.md#062---2026-12-27). From 0.6.0, read also [0.6.1](../CHANGELOG.md#061---2026-12-27) |
 | 0.5 | Everything below |
 
 A generated simulator that names a tag in its `Cargo.toml` keeps that engine. To move it to 1.0.0, see step 5.
@@ -43,7 +43,7 @@ Nothing has to be converted. These files of 0.5 work as they are:
 
 A newer version can infer another specification from the same capture: other fields, names and types. To keep a specification you have reviewed, keep its file and do not infer it again. [stability.md](stability.md) says what can change and what cannot.
 
-To go back, install the binary of the earlier version from its [release](https://github.com/The-Hades-Organization/Zotz/releases); 0.5.0 has none and has to be built from its tag. A file that the newer version wrote can have optional keys that the older one ignores, and loses if it writes the file again, so keep a copy of the specifications you edit. From 1.0.0 to 0.6.3 nothing is lost, because the code is the same. In 0.6.1 and older, and in 1.0.0-rc.1, the security problems corrected in [0.6.2](../CHANGELOG.md#062---2026-12-27) come back.
+To go back, install the binary of the earlier version from its [release](https://github.com/The-Hades-Organization/Zotz/releases); 0.5.0 has none and has to be built from its tag. A file that the newer version wrote can have optional keys that the older one ignores, and loses if it writes the file again, so keep a copy of the specifications you edit. From 1.0.0 to 0.6.3 nothing is lost, because the code is the same. In 0.6.2 and 1.0.0-rc.2, new files have the default permissions of the system again, and `mask` misses the forms added in 0.6.3. In 0.6.1 and older, and in 1.0.0-rc.1, the security problems corrected in [0.6.2](../CHANGELOG.md#062---2026-12-27) come back too, and `--allow-manifest-plugin` does not exist: take it out of your scripts.
 
 ## How it is checked
 

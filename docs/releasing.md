@@ -14,7 +14,7 @@ Only the owner of the project publishes, by hand. Nothing in the repository does
 
 A published version cannot be replaced or deleted, only yanked. For the first publication:
 
-1. After the GitHub release is checked, on the tag and with a clean checkout, run `cargo publish --workspace --locked --dry-run`, and then `cargo publish --workspace --locked` with a token that can publish new crates. Cargo uploads the crates in an order that respects their dependencies, such as:
+1. After the GitHub release is checked, on the tag, with a clean checkout and the Rust version of CI (`RUST_TOOLCHAIN` in `ci.yml`; `--workspace` needs Cargo 1.90 or newer), run `cargo publish --workspace --locked --dry-run`, and then `cargo publish --workspace --locked` with a token that can publish new crates. Cargo uploads the crates in an order that respects their dependencies, such as:
 
    `zotz-spec`, `zotz-capture`, `zotz-infer`, `zotz-sim`, `zotz-emit`, `zotz-review`, `zotz-sims`, `zotz`
 
