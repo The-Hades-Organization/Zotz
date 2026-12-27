@@ -185,7 +185,7 @@ impl ControlListener {
             std::fs::remove_file(path)?;
         }
         let socket = create_socket(&address.path)?;
-        // For the other systems, and for a `umask` that takes permissions from the owner.
+        // The other systems take the mode here.
         std::fs::set_permissions(path, Permissions::from_mode(MODE))?;
         Ok(Self {
             listener: socket.listen(BACKLOG)?,

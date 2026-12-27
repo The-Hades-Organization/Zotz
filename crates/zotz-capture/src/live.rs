@@ -62,6 +62,8 @@ impl<W: Write> PcapngWriter<W> {
         interface.extend_from_slice(&[0, 0, 0, 0]);
         interface.extend_from_slice(&32u32.to_le_bytes());
         out.write_all(&interface)?;
+        // The file is a valid capture from the start, also when `out` has a buffer.
+        out.flush()?;
         Ok(Self { out })
     }
 

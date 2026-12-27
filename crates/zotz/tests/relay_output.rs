@@ -5,6 +5,7 @@ use std::io::{BufRead, BufReader};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, Command, Output, Stdio};
+use std::time::{Duration, Instant};
 
 const EARLIER: &[u8] = b"an earlier recording, longer than the header of a new one";
 /// Signature, version, role and transport.
@@ -72,13 +73,25 @@ fn refused(command: &mut Command, reason: &str) {
     assert!(stderr.contains(reason), "{stderr}");
 }
 
+/// Marks the action `login` and waits for it in the file: the relay answers before it writes.
 fn mark(recording: &Path) {
+    let written = || std::fs::read(recording).expect("read the recording").len();
+    let before = written();
     let marked = Command::new(env!("CARGO_BIN_EXE_zotz"))
         .args(["mark", "login", "-o"])
         .arg(recording)
         .output()
         .expect("run mark");
     assert!(marked.status.success(), "{}", String::from_utf8_lossy(&marked.stderr));
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while written() == before
+        || !std::fs::read(recording)
+            .expect("read the recording")
+            .ends_with(b"login")
+    {
+        assert!(Instant::now() < deadline, "the mark is not in the recording");
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
 
 #[test]
