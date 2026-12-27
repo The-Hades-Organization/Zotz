@@ -10,12 +10,12 @@ Security release for whoever uses `zotz relay`. The commands, the specification 
 
 ### Security
 
-- `relay` ended when it could not accept a connection, and the recording stopped there. A client could cause it by opening more connections than the process has file descriptors for. With the default of 64 sessions and the usual limit of 1024 descriptors this does not happen; it does with a low limit or a high `--max-sessions`. All versions up to 0.6.0 are affected. The relay now reports the error, goes on, and accepts again when connections close. What was recorded before the error is complete.
+- `relay` ended when it could not accept a connection, and the recording stopped there. A client could cause it by opening more connections than the process has file descriptors for. With the default of 64 sessions and the usual limit of 1024 descriptors this does not happen; it does with a low limit or a high `--max-sessions`. All versions up to 0.6.0 are affected. Open connections were cut too; what had been recorded until then is complete and can be read. The relay now reports the error, goes on, and accepts again when connections close. Update to 0.6.1. Until then, raise the descriptor limit (`ulimit -n`) or lower `--max-sessions`.
 
 ### Fixed
 
 - `relay` over UDP keeps the session when the device is away for a moment. Each datagram sent meanwhile opened another session, so one conversation was split in the recording, and datagrams waiting to be sent were lost.
-- `simulate --connect` over UDP, and generated simulators that dial over UDP, wait for a server that is away until the idle limit, instead of ending at the first refusal. They still fail if the server never comes back, and with `--no-reconnect` they end at the first refusal, as over TCP. Build a generated simulator again to get this fix.
+- `simulate --connect` over UDP, and generated simulators that dial over UDP, wait for a server that is away until the idle limit, instead of ending at the first refusal. They still fail if the server never comes back, and with `--no-reconnect` they end at the first refusal, as over TCP. To get this fix, build a generated simulator again with the 0.6.1 crates; if its `Cargo.toml` names a tag, change it to `v0.6.1` first.
 - The control sockets of `relay` and of the desktop interface no longer use a whole processor when a connection cannot be accepted.
 
 ## [0.6.0] - 2026-12-27
