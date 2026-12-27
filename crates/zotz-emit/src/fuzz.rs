@@ -210,7 +210,10 @@ fn message_bytes(spec: &Spec, message: &MessageType) -> usize {
         .iter()
         .filter(|structure| structure.message == message.id)
         .map(|structure| match &structure.shape {
-            StructureShape::Records { record, .. } => end(record),
+            // Every field of a record is written, even where two of them overlap.
+            StructureShape::Records { record, .. } => {
+                record.iter().map(|field| field.width).fold(0, usize::saturating_add)
+            }
             StructureShape::Tlv { .. } => 0,
         });
     records.fold(end(&message.fields), usize::saturating_add)

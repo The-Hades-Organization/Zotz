@@ -385,6 +385,11 @@ fn the_report_keeps_odd_text_on_its_line() {
                 left.push_str(&outside);
             }
         }
+        let row = contents
+            .lines()
+            .find(|line| line.starts_with("| Decryption |"))
+            .expect("has the row");
+        assert!(row.starts_with("| Decryption | TLS 1.2 \\| 1.3"), "{row}");
         assert_eq!(fences, 2, "only the state diagram is fenced\n{contents}");
         left
     });
@@ -411,13 +416,14 @@ fn messages_too_long_for_the_fuzzing_grammar_are_an_error() {
 
     let mut record = load("");
     let mut wide = record.messages[0].fields[0].clone();
-    wide.width = 1_000_000_000_000;
+    // Each one fits; the record has two, in the same place.
+    wide.width = 3 * 1024 * 1024;
     record.structures.push(Structure {
         message: "ask".to_owned(),
         field: 1,
         shape: StructureShape::Records {
             count_field: None,
-            record: vec![wide],
+            record: vec![wide.clone(), wide],
         },
     });
     assert!(refused(&record).contains("\"ask\""));
