@@ -6,6 +6,8 @@ use std::fmt::{self, Write as _};
 
 use zotz_spec::{AccessKind, MessageRole, MessageType, Spec, SpecError};
 
+use crate::text::code_span;
+
 const MAIN: &str = include_str!("../templates/main.rs.tmpl");
 const MAIN_CHANNELS: &str = include_str!("../templates/main_channels.rs.tmpl");
 
@@ -303,8 +305,8 @@ fn describe_fields(message: &MessageType) -> Vec<String> {
         .iter()
         .map(|field| {
             format!(
-                "`{}` (offset {}, {} byte{})",
-                field.name.replace('`', "'"),
+                "{} (offset {}, {} byte{})",
+                code_span(&field.name),
                 field.offset,
                 field.width,
                 if field.width == 1 { "" } else { "s" }
@@ -396,9 +398,9 @@ impl Handlers {
             if !handler.response_ids.is_empty() {
                 let _ = write!(
                     out,
-                    "\n    /// Antes da resposta ao pedido `{}`; `call.draft_field(nome)` lê o que o simulador montou.\n\
+                    "\n    /// Antes da resposta ao pedido {}; `call.draft_field(nome)` lê o que o simulador montou.\n\
                      \x20   /// Campos do pedido: {}.\n",
-                    handler.request_id,
+                    code_span(&handler.request_id),
                     list(&handler.docs),
                 );
                 let body = match fallback(handler, &dispatched) {
@@ -414,17 +416,19 @@ impl Handlers {
             if handler.writes {
                 let _ = write!(
                     out,
-                    "\n    /// Escrita `{}`: devolva `WriteDecision::Reject(..)` para recusá-la.\n\
+                    "\n    /// Escrita {}: devolva `WriteDecision::Reject(..)` para recusá-la.\n\
                      \x20   fn {}_write(&self, call: &Call<'_>) -> WriteDecision {{\n        WriteDecision::Accept\n    }}\n",
-                    handler.request_id, handler.ident
+                    code_span(&handler.request_id),
+                    handler.ident
                 );
             }
         }
         for (ident, id, docs) in &self.spontaneous {
             let _ = write!(
                 out,
-                "\n    /// Antes de enviar a mensagem espontânea `{id}`. Campos: {}.\n\
+                "\n    /// Antes de enviar a mensagem espontânea {}. Campos: {}.\n\
                  \x20   fn {ident}_spontaneous(&self, call: &Call<'_>, edit: &mut ReplyEdit) {{}}\n",
+                code_span(id),
                 list(docs)
             );
         }
@@ -568,16 +572,26 @@ fn method_list(handlers: &Handlers) -> String {
         if !handler.response_ids.is_empty() {
             let _ = writeln!(
                 out,
-                "- `{}_respond`: reply to request `{}`",
-                handler.ident, handler.request_id
+                "- `{}_respond`: reply to request {}",
+                handler.ident,
+                code_span(&handler.request_id)
             );
         }
         if handler.writes {
-            let _ = writeln!(out, "- `{}_write`: write `{}`", handler.ident, handler.request_id);
+            let _ = writeln!(
+                out,
+                "- `{}_write`: write {}",
+                handler.ident,
+                code_span(&handler.request_id)
+            );
         }
     }
     for (ident, id, _) in &handlers.spontaneous {
-        let _ = writeln!(out, "- `{ident}_spontaneous`: device-initiated message `{id}`");
+        let _ = writeln!(
+            out,
+            "- `{ident}_spontaneous`: device-initiated message {}",
+            code_span(id)
+        );
     }
     out
 }
