@@ -10,7 +10,7 @@ use zotz_emit::{
     ReportContext, SimulatorOptions, ZotzSource, generate_fuzz, generate_kaitai, generate_nom, generate_simulator,
     render_diagram, render_dissector, render_report,
 };
-use zotz_spec::{Direction, Spec};
+use zotz_spec::{Direction, Spec, Structure, StructureShape};
 
 /// The word to look for outside comments and literals. Identifiers derived from a name are lowercase, so they never
 /// have it.
@@ -58,7 +58,7 @@ fn spec(odd: &str) -> String {
         "schema_version": 1,
         "protocol": {
             "device_role": "server", "name": text("hand"), "port": 7000, "transport": "tcp",
-            "decryption": {"method": "tls", "versions": [text("1.2")]},
+            "decryption": {"method": "tls", "versions": [text("1.2 | 1.3")]},
         },
         "messages": [
             {
@@ -391,18 +391,43 @@ fn the_report_keeps_odd_text_on_its_line() {
 }
 
 #[test]
-fn a_message_too_long_for_the_fuzzing_grammar_is_an_error() {
-    let mut spec = load("");
-    spec.messages[0].fields[2].offset = 1_000_000_000_000;
-    let options = FuzzOptions {
-        direction: Direction::ClientToDevice,
-        max_depth: FUZZ_DEFAULT_MAX_DEPTH,
+fn messages_too_long_for_the_fuzzing_grammar_are_an_error() {
+    let refused = |spec: &Spec| {
+        let options = FuzzOptions {
+            direction: Direction::ClientToDevice,
+            max_depth: FUZZ_DEFAULT_MAX_DEPTH,
+        };
+        generate_fuzz(spec, &options)
+            .expect_err("the messages do not fit")
+            .to_string()
     };
-    let refused = generate_fuzz(&spec, &options)
-        .expect_err("the message does not fit")
-        .to_string();
+    let mut far = load("");
+    far.messages[0].fields[2].offset = 1_000_000_000_000;
+    let message = refused(&far);
     assert!(
-        refused.contains("\"ask\"") && refused.contains("1000000000002"),
-        "{refused}"
+        message.contains("\"ask\"") && message.contains("1000000000002"),
+        "{message}"
     );
+
+    let mut record = load("");
+    let mut wide = record.messages[0].fields[0].clone();
+    wide.width = 1_000_000_000_000;
+    record.structures.push(Structure {
+        message: "ask".to_owned(),
+        field: 1,
+        shape: StructureShape::Records {
+            count_field: None,
+            record: vec![wide],
+        },
+    });
+    assert!(refused(&record).contains("\"ask\""));
+
+    let mut many = load("");
+    many.messages[0].fields[2].offset = 1024 * 1024;
+    for index in 1..5 {
+        let mut copy = many.messages[0].clone();
+        copy.id = format!("ask_{index}");
+        many.messages.push(copy);
+    }
+    assert!(refused(&many).contains("\"ask_3\""));
 }

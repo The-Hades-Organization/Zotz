@@ -7,7 +7,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Fixed
 
 - Message type ids, field names, state ids and JSON paths with line breaks, quotes or backticks are written correctly by every `emit` output, the report and the diagrams.
-- `emit fuzz` refuses a message type longer than 1 MiB instead of running out of memory.
+- `emit fuzz` refuses message types that take more than 4 MiB together, instead of running out of memory.
 
 ## [0.5.1] - 2026-12-27
 

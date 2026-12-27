@@ -7,8 +7,8 @@ use std::fmt::Write as _;
 
 use zotz_spec::{
     ChecksumAlgorithm, ChecksumPosition, Direction, Endianness, Field, FieldRule, JsonClass, JsonField,
-    JsonTimestampFormat, JsonType, LengthForm, MessageBody, NodeClass, Occurs, SemanticClass, SizeRule, SizeSpan, Spec,
-    Structure, StructureNode, StructureShape, TagForm, normalized_path, parent_path, path_steps,
+    JsonTimestampFormat, JsonType, LengthForm, MessageBody, MessageType, NodeClass, Occurs, SemanticClass, SizeRule,
+    SizeSpan, Spec, Structure, StructureNode, StructureShape, TagForm, normalized_path, parent_path, path_steps,
 };
 
 use crate::layout::{Emitted, FieldStep, Kind, Layout, Step, layouts};
@@ -45,15 +45,15 @@ pub struct FuzzOptions {
 pub enum FuzzError {
     NoMessage,
     MaxDepth(usize),
-    /// A field ends after [`MAX_MESSAGE_BYTES`]: the grammar has one symbol per byte.
-    MessageTooLong {
+    /// The message types up to this one pass [`MAX_GRAMMAR_BYTES`]: the grammar has one symbol per byte.
+    TooLong {
         message: String,
         bytes: usize,
     },
 }
 
-/// Longest message the grammar describes.
-const MAX_MESSAGE_BYTES: usize = 1024 * 1024;
+/// Bytes of all the message types of a grammar together, the records of their structures included.
+const MAX_GRAMMAR_BYTES: usize = 4 * 1024 * 1024;
 
 impl std::fmt::Display for FuzzError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -65,10 +65,10 @@ impl std::fmt::Display for FuzzError {
                 FUZZ_MAX_DEPTH_RANGE.start(),
                 FUZZ_MAX_DEPTH_RANGE.end()
             ),
-            Self::MessageTooLong { message, bytes } => write!(
+            Self::TooLong { message, bytes } => write!(
                 f,
-                "message type {message:?} has a field that ends at byte {bytes}, above the {MAX_MESSAGE_BYTES} this \
-                 output supports"
+                "the message types take {bytes} bytes up to {message:?}, above the {MAX_GRAMMAR_BYTES} this output \
+                 supports"
             ),
         }
     }
@@ -198,6 +198,24 @@ fn endianness_name(endianness: Endianness) -> &'static str {
     }
 }
 
+/// Bytes the grammar of `message` has to write one by one: up to the end of its last field, plus one record of each
+/// structure made of records.
+fn message_bytes(spec: &Spec, message: &MessageType) -> usize {
+    let end = |fields: &[Field]| {
+        let ends = fields.iter().map(|field| field.offset.saturating_add(field.width));
+        ends.max().unwrap_or(0)
+    };
+    let records = spec
+        .structures
+        .iter()
+        .filter(|structure| structure.message == message.id)
+        .map(|structure| match &structure.shape {
+            StructureShape::Records { record, .. } => end(record),
+            StructureShape::Tlv { .. } => 0,
+        });
+    records.fold(end(&message.fields), usize::saturating_add)
+}
+
 /// Saída do gerador de fuzz para uma especificação.
 pub fn generate_fuzz(spec: &Spec, options: &FuzzOptions) -> Result<Emitted, FuzzError> {
     if !FUZZ_MAX_DEPTH_RANGE.contains(&options.max_depth) {
@@ -214,14 +232,11 @@ pub fn generate_fuzz(spec: &Spec, options: &FuzzOptions) -> Result<Emitted, Fuzz
     if selected.is_empty() {
         return Err(FuzzError::NoMessage);
     }
+    let mut bytes = 0usize;
     for layout in &selected {
-        let fields = &layout.message.fields;
-        let bytes = fields
-            .iter()
-            .map(|field| field.offset.saturating_add(field.width))
-            .max();
-        if let Some(bytes) = bytes.filter(|bytes| *bytes > MAX_MESSAGE_BYTES) {
-            return Err(FuzzError::MessageTooLong {
+        bytes = bytes.saturating_add(message_bytes(spec, layout.message));
+        if bytes > MAX_GRAMMAR_BYTES {
+            return Err(FuzzError::TooLong {
                 message: layout.message.id.clone(),
                 bytes,
             });

@@ -48,8 +48,8 @@ pub(crate) fn code_span(text: &str) -> String {
     format!("`{}`", one_line(text).replace('`', "'"))
 }
 
-/// The text in a Markdown sentence, outside backticks: no HTML, code span, link or image can start in it, and an address
-/// does not become a link by itself.
+/// The text in a Markdown sentence, outside backticks: no HTML, code span, image or link with a text of its own can start in it.
+/// Some viewers still turn a bare address into a link to that same address.
 pub(crate) fn prose(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for character in one_line(text).chars() {

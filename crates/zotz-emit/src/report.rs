@@ -78,7 +78,7 @@ fn write_overview(out: &mut String, spec: &Spec, context: &ReportContext) {
     let _ = writeln!(out, "| Framing | {} |", cell(&prose(framing)));
     let _ = writeln!(out, "| Device role | {} |", device_role_text(protocol.device_role));
     if let Some(decryption) = &protocol.decryption {
-        let _ = writeln!(out, "| Decryption | {} |", decryption_text(decryption));
+        let _ = writeln!(out, "| Decryption | {} |", cell(&decryption_text(decryption)));
     }
     let _ = writeln!(
         out,
