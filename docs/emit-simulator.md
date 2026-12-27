@@ -26,7 +26,7 @@ the Zotz crates the command refuses to generate the crate.
 `--zotz-git` and `--zotz-rev` go inside the generated `Cargo.toml`, so they may not hold spaces, quotes or
 backslashes.
 
-With the binary of a release and no checkout, point to the tag of the same version. Cargo downloads the repository when it builds the crate:
+With the binary of a release and no checkout, point to the tag of the same version (`zotz --version`; the example is for 0.6.1). Cargo downloads the repository when it builds the crate:
 
 ```sh
 zotz emit simulator --spec spec.json --recording capture.pcap -o ./device-sim \

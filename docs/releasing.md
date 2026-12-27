@@ -4,7 +4,7 @@ For maintainers. Each version is a tag on a commit of `main` whose CI is green; 
 
 ## A version on GitHub
 
-1. In one pull request: the version in `Cargo.toml` (`[workspace.package]` and the internal crates in `[workspace.dependencies]`), `Cargo.lock`, the dated section in `CHANGELOG.md` (it becomes the release notes, so use full links), the version in both READMEs, and the figures of `python3 corpus/scripts/measure.py --zotz <binary> --release <date>`.
+1. In one pull request: the version in `Cargo.toml` (`[workspace.package]` and the internal crates in `[workspace.dependencies]`), `Cargo.lock`, the same in `gui/`, the dated section in `CHANGELOG.md` (it becomes the release notes, so use full links), the version in both READMEs (for a candidate, only the status: the commands keep installing the stable version), and the figures of `python3 corpus/scripts/measure.py --zotz <binary> --release <date>`.
 2. When `main` is green, push the tag `v<version>`. The workflow checks it against the version and the changelog, builds each binary on a machine of its own architecture (x86_64 and aarch64), tries it on a capture of the corpus, and publishes the release with `SHA256SUMS`. A version with `-`, such as `1.0.0-rc.1`, is published as a pre-release, and *latest* stays on the last stable one.
 3. Download the files, check `SHA256SUMS` and run `zotz --version`.
 
