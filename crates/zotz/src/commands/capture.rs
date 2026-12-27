@@ -1,6 +1,5 @@
 //! `zotz capture`: captura ao vivo de uma interface de rede para um `pcapng`, sem eBPF.
 
-use std::fs::File;
 use std::io::BufWriter;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -50,7 +49,7 @@ pub async fn run(args: &CaptureArgs) -> Result<(), CliError> {
     config.max_duration = args.duration.map(Duration::from_secs);
     config.validate().map_err(|err| CliError::usage(err.to_string()))?;
 
-    let file = File::create(&args.output).map_err(|err| CliError::context(args.output.display(), err))?;
+    let file = zotz_spec::files::create(&args.output).map_err(|err| CliError::context(args.output.display(), err))?;
     let stop = Arc::new(AtomicBool::new(false));
     eprintln!(
         "capturing {} to {} (Ctrl-C to stop)",

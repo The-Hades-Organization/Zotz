@@ -9,6 +9,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use zotz_sim::addresses::{self, Segment};
+use zotz_spec::files;
 use zotz_spec::text::shell_word;
 
 use crate::catalog::Version;
@@ -346,7 +347,7 @@ pub fn start(
             return Err(SimsError::Invalid(check.explain()));
         }
     }
-    fs::create_dir_all(&paths.runs).map_err(|err| SimsError::io(&paths.runs, err))?;
+    files::create_dir_all(&paths.runs).map_err(|err| SimsError::io(&paths.runs, err))?;
     let started = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
     let id = format!("{}-{}-{}", version.package, version.name, started.as_millis());
     let logs: Vec<PathBuf> = planned
@@ -358,7 +359,7 @@ pub fn start(
         .collect();
     let invocation = invocation(version, config, common, &logs)?;
     let output = paths.runs.join(format!("{id}.out"));
-    let out = fs::File::create(&output).map_err(|err| SimsError::io(&output, err))?;
+    let out = files::create(&output).map_err(|err| SimsError::io(&output, err))?;
     let err = out.try_clone().map_err(|err| SimsError::io(&output, err))?;
     let mut command = Command::new(&invocation.program);
     command
@@ -394,8 +395,7 @@ fn write_record(paths: &Paths, record: &RunRecord) -> Result<(), SimsError> {
     let path = record_path(paths, &record.id);
     let text = serde_json::to_string_pretty(record).map_err(|err| SimsError::format(&path, err))?;
     let temporary = path.with_extension("json.tmp");
-    fs::write(&temporary, text).map_err(|err| SimsError::io(&temporary, err))?;
-    fs::rename(&temporary, &path).map_err(|err| SimsError::io(&path, err))
+    files::replace(&path, &temporary, text).map_err(|err| SimsError::io(&path, err))
 }
 
 /// As execuções registradas, das mais antigas para as mais novas, com o estado do processo de cada uma.

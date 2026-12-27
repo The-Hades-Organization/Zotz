@@ -15,6 +15,7 @@ mod data;
 mod error;
 mod fidelity;
 mod field;
+pub mod files;
 mod framing;
 mod hex;
 mod json_scan;

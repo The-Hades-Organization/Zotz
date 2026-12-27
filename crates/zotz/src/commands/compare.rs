@@ -242,7 +242,7 @@ fn marks(change: &Change, word: &str) -> String {
 
 fn write_output(output: Option<&Path>, text: &str) -> Result<(), CliError> {
     match output {
-        Some(path) => std::fs::write(path, text).map_err(|err| CliError::context(path.display(), err)),
+        Some(path) => zotz_spec::files::write(path, text).map_err(|err| CliError::context(path.display(), err)),
         None => {
             print!("{text}");
             Ok(())

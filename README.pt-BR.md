@@ -10,7 +10,7 @@ O Zotz transforma tráfego capturado em um simulador do dispositivo. Você entre
 
 [Site](https://zotz-hades.vercel.app/pt-br/)
 
-> **Estado:** candidata à 1.0. A última versão estável é a 0.6.2, e a candidata é a [1.0.0-rc.2](https://github.com/The-Hades-Organization/Zotz/releases/tag/v1.0.0-rc.2). O arquivo de especificação, a linha de comando e os ganchos são [estáveis](docs/stability.md). A fidelidade varia com o protocolo: veja os [resultados medidos](#resultados-medidos) antes de depender de um simulador. Os limites conhecidos estão no [CHANGELOG.md](CHANGELOG.md) e os próximos passos em [docs/roadmap.md](docs/roadmap.md).
+> **Estado:** pré-1.0, versão atual 0.6.3. O arquivo de especificação, a linha de comando e os ganchos são [estáveis](docs/stability.md). A fidelidade varia com o protocolo: veja os [resultados medidos](#resultados-medidos) antes de depender de um simulador. Os limites conhecidos estão no [CHANGELOG.md](CHANGELOG.md) e os próximos passos em [docs/roadmap.md](docs/roadmap.md).
 
 O projeto se chamava Camazotz até a versão 0.5.0. *Zotz* quer dizer morcego em várias línguas maias, e Camazotz é o deus-morcego do Xibalbá. O morcego entende um espaço que não vê pelo eco que volta; o Zotz faz o mesmo com protocolos.
 
@@ -27,19 +27,17 @@ install -Dm755 zotz-x86_64-unknown-linux-musl ~/.local/bin/zotz
 Em aarch64, troque `x86_64` por `aarch64`. O `~/.local/bin` precisa estar no `PATH`. Também dá para compilar a partir do repositório com Rust 1.88 ou mais novo. O CI só testa no Linux:
 
 ```sh
-git clone --branch v0.6.2 https://github.com/The-Hades-Organization/Zotz zotz
+git clone --branch v0.6.3 https://github.com/The-Hades-Organization/Zotz zotz
 cd zotz
 cargo install --locked --path crates/zotz
 ```
-
-Estes comandos instalam a versão estável. Para experimentar a candidata, use `releases/download/v1.0.0-rc.2` no lugar de `releases/latest/download` no primeiro, e `v1.0.0-rc.2` onde esta página diz `v0.6.2`.
 
 O binário tem todos os comandos, com estes limites:
 
 | Para fazer isto | Também é preciso |
 |---|---|
 | Inferir, simular, medir, comparar, revisar, gerar o dissector, a descrição Kaitai, o código do parser e os relatórios | Nada |
-| `emit simulator` | O código-fonte dos crates do Zotz, dos quais o crate gerado depende: um clone (`--zotz-path DIR`) ou o repositório numa tag (`--zotz-git https://github.com/The-Hades-Organization/Zotz --zotz-rev v0.6.2`) |
+| `emit simulator` | O código-fonte dos crates do Zotz, dos quais o crate gerado depende: um clone (`--zotz-path DIR`) ou o repositório numa tag (`--zotz-git https://github.com/The-Hades-Organization/Zotz --zotz-rev v0.6.3`) |
 | Compilar o simulador gerado (`emit simulator --build`, `sims build`) | Rust 1.88 ou mais novo e um linker C. O executável que sai não precisa deles nem do código-fonte |
 | `capture`, de uma interface de rede | Compilar a partir do repositório com `--features live` e a libpcap. O `relay` funciona no binário |
 | A interface gráfica | Compilar a pasta [`gui/`](docs/sims-manager.md#the-desktop-interface), com Rust 1.100 ou mais novo e as bibliotecas de sistema listadas lá |
@@ -49,7 +47,7 @@ O binário tem todos os comandos, com estes limites:
 Os exemplos usam as capturas do repositório. Clone-o para segui-los, mesmo que tenha instalado o binário:
 
 ```sh
-git clone --depth 1 --branch v0.6.2 https://github.com/The-Hades-Organization/Zotz zotz
+git clone --depth 1 --branch v0.6.3 https://github.com/The-Hades-Organization/Zotz zotz
 cd zotz
 ```
 
@@ -162,7 +160,7 @@ Parcela das trocas que passa em cada nível, em parte do [corpus de testes](corp
 
 `-` quer dizer que o nível não se aplica ou não pôde ser medido. No `modbus` e no `statusbyte`, o N4 é zero porque o Zotz deixou algumas respostas gravadas sem o pedido delas e as contou como mensagens espontâneas. Das 31 pastas do corpus, 21 medem 100% em N1. A [tabela completa](docs/fidelity.md#measured-on-the-corpus) traz todas, com as contagens e os comandos.
 
-Os números vêm de `zotz infer` seguido de `zotz fidelity` sobre a mesma captura, na versão 0.6.2. Eles dizem o quanto o simulador reproduz o que foi gravado, não como responde a pedidos que nunca foram capturados. A maior parte do corpus é sintética, feita para este projeto.
+Os números vêm de `zotz infer` seguido de `zotz fidelity` sobre a mesma captura, na versão 0.6.3. Eles dizem o quanto o simulador reproduz o que foi gravado, não como responde a pedidos que nunca foram capturados. A maior parte do corpus é sintética, feita para este projeto.
 
 ## Quando usar
 

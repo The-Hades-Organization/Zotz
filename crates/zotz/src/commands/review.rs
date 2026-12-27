@@ -147,7 +147,7 @@ pub fn review(args: &ReviewArgs) -> Result<(), CliError> {
     }
     let output = args.output.as_ref().unwrap_or(&args.spec);
     let json = state.spec.to_json().map_err(|err| CliError::failure(err.to_string()))?;
-    std::fs::write(output, json).map_err(|err| CliError::context(output.display(), err))?;
+    zotz_spec::files::write(output, json).map_err(|err| CliError::context(output.display(), err))?;
     println!(
         "Wrote {} ({} override(s); `infer` reapplies them when it runs over this file)",
         output.display(),

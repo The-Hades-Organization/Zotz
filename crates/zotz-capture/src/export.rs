@@ -9,6 +9,8 @@ use std::fs::File;
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::Path;
 
+use zotz_spec::files;
+
 use crate::mask::Masker;
 use crate::pcap::{Capture, LinkType, Timestamp};
 use crate::relay::recording::{Entry, Record, RecordingReader, RecordingWriter};
@@ -88,7 +90,7 @@ pub fn export_sanitized(input: &Path, output: &Path, masker: &mut Masker) -> Res
     } else {
         (sanitize_capture(&Capture::open(input)?, masker)?, 0)
     };
-    let mut out = BufWriter::new(File::create(output)?);
+    let mut out = BufWriter::new(files::create(output)?);
     write_pcap(&mut out, sanitized.link_type, &sanitized.frames)?;
     Ok(ExportSummary {
         frames: sanitized.stats,
@@ -101,7 +103,7 @@ pub fn sanitize_recording(input: &Path, output: &Path, masker: &mut Masker) -> R
     let (entries, role) = read_recording(input)?;
     let entries = mask_entries(entries, masker);
     let count = entries.iter().filter(|entry| matches!(entry, Entry::Data(_))).count() as u64;
-    let mut writer = RecordingWriter::new(BufWriter::new(File::create(output)?), role)?;
+    let mut writer = RecordingWriter::new(BufWriter::new(files::create(output)?), role)?;
     for entry in &entries {
         writer.write_entry(entry)?;
     }

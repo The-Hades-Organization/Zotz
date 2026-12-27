@@ -1,6 +1,5 @@
 //! `zotz relay`: proxy gravador entre o cliente legítimo e o dispositivo.
 
-use std::fs::File;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -68,7 +67,7 @@ pub struct RelayArgs {
 }
 
 pub async fn run(args: &RelayArgs) -> Result<(), CliError> {
-    let file = File::create(&args.output).map_err(|err| CliError::context(args.output.display(), err))?;
+    let file = zotz_spec::files::create(&args.output).map_err(|err| CliError::context(args.output.display(), err))?;
     let (role, transport) = match &args.manifest {
         Some(path) => {
             let profile = profile_of_channel(path, args.channel.as_deref(), args.udp_idle_ms)?;

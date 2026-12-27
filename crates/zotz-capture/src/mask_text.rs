@@ -17,6 +17,8 @@ const MAX_LINE_PREFIX: usize = 128;
 const MAX_NAME_BYTES: usize = 64;
 /// Most spaces between that name and its separator.
 const MAX_PAIR_SPACES: usize = 8;
+/// What a longer name can have after a secret key (`password.value=a`).
+const VALUE_SUFFIX: &str = ".value";
 /// Longest index between a key and its separator (`password[0]=`).
 const MAX_INDEX_BYTES: usize = 16;
 
@@ -28,14 +30,16 @@ pub(crate) fn find_text_forms(data: &[u8], prefixes: &Prefixes<'_>, spans: &mut 
             index += 1;
             continue;
         };
+        let secret = is_secret_key(&data[index..index + length]);
+        let suffix = if secret { value_suffix(data, index + length) } else { 0 };
         let key = Key {
             data,
             start: index,
-            end: index + length,
+            end: index + length + suffix,
             kind,
-            secret: is_secret_key(&data[index..index + length]),
+            secret,
         };
-        index += length;
+        index += length + suffix;
         if prefixes.ends_at(data, key.end) {
             continue;
         }
@@ -71,6 +75,29 @@ fn key_at(data: &[u8], index: usize) -> Option<(usize, SensitiveKind)> {
     longest(CREDENTIAL_KEYS)
         .map(|length| (length, SensitiveKind::Credential))
         .or_else(|| longest(SERIAL_KEYS).map(|length| (length, SensitiveKind::Serial)))
+}
+
+/// The length of [`VALUE_SUFFIX`] when it ends a name at `index`.
+fn value_suffix(data: &[u8], index: usize) -> usize {
+    let end = index + VALUE_SUFFIX.len();
+    let ends_name = starts_with_ignore_case(data, index, VALUE_SUFFIX) && !data.get(end).copied().is_some_and(is_word);
+    if ends_name { VALUE_SUFFIX.len() } else { 0 }
+}
+
+/// The value of the key at `start..end`, quoted or not, with `.value` after the key or not; `None` when it has none.
+pub(crate) fn guarded_value(data: &[u8], start: usize, end: usize) -> Option<(usize, usize)> {
+    let key = Key {
+        data,
+        start,
+        end: end + value_suffix(data, end),
+        kind: SensitiveKind::Credential,
+        secret: false,
+    };
+    key.quoted_value().or_else(|| {
+        let (at, _) = key.plain_start()?;
+        let (start, end) = value_extent(data, at)?;
+        key.value(start, end)
+    })
 }
 
 struct Key<'a> {

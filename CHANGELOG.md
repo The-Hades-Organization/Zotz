@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-27
+
+`mask` and `export --sanitize` find a secret in more forms, listed in [Sanitizing captures and specifications](https://github.com/The-Hades-Organization/Zotz/blob/v0.6.3/docs/sanitizing.md). New files are created for their owner only, as the [upgrade guide](https://github.com/The-Hades-Organization/Zotz/blob/v0.6.3/docs/upgrading.md) says. The [release notes](https://github.com/The-Hades-Organization/Zotz/releases/tag/v0.6.3) say more.
+
 ## [1.0.0-rc.2] - 2026-12-27
 
 Second release candidate of 1.0. It has the same code as [0.6.2](https://github.com/The-Hades-Organization/Zotz/releases/tag/v0.6.2), whose notes say what changed since 1.0.0-rc.1. **Do not keep using 1.0.0-rc.1**: it has the security problems that 0.6.2 corrects.
