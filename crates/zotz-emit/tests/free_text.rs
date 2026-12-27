@@ -364,7 +364,6 @@ fn the_report_keeps_odd_text_on_its_line() {
         file("report.md", render_report(&load(odd), &context))
     };
     assert_text_stays_put(render, |_, contents| {
-        assert!(!contents.contains("%%"), "the diagram takes no directive\n{contents}");
         let mut fences = 0;
         let mut left = String::new();
         for line in contents.lines() {
@@ -374,6 +373,7 @@ fn the_report_keeps_odd_text_on_its_line() {
             }
             // The labels of the diagram hold the text itself.
             if fences == 1 {
+                assert!(!line.contains("%%"), "the diagram takes no directive: {line}");
                 continue;
             }
             let outside = without_code_spans(line);
