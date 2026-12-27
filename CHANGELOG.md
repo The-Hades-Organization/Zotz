@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- Both READMEs describe 1.x: how to start with your own device, what `mask` does not find, what to look at in files from someone else, what stays compatible, and what was not tested.
+
 ## [1.0.0] - 2026-12-27
 
 First stable version. It has the same code as [0.6.3](https://github.com/The-Hades-Organization/Zotz/releases/tag/v0.6.3) and [1.0.0-rc.3](https://github.com/The-Hades-Organization/Zotz/releases/tag/v1.0.0-rc.3): if you use one of them, only the version number changes.

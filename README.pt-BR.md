@@ -8,9 +8,9 @@
 
 O Zotz transforma tráfego capturado em um simulador do dispositivo. Você entrega um pcap da conversa entre o dispositivo e o cliente dele. O Zotz infere os tipos de mensagem, os campos e os estados da conversa, serve um simulador que responde no lugar do dispositivo e mede o quanto ele se aproxima da gravação. Também gera dissector para o Wireshark, descrição Kaitai Struct e parser em Rust.
 
-[Site](https://zotz-hades.vercel.app/pt-br/)
+[Site](https://zotz-hades.vercel.app/pt-br/) · [Todos os comandos](docs/cli.md) · [Changelog](CHANGELOG.md) · [Segurança](SECURITY.md#política-de-segurança)
 
-> **Estado:** estável, versão 1.0.0. O arquivo de especificação, a linha de comando e os ganchos [só mudam de forma incompatível numa versão principal nova](docs/stability.md). A fidelidade varia com o protocolo: veja os [resultados medidos](#resultados-medidos) antes de depender de um simulador. Os limites conhecidos estão no [CHANGELOG.md](CHANGELOG.md) e os próximos passos em [docs/roadmap.md](docs/roadmap.md).
+> **Estado:** estável, versão 1.0.0. O arquivo de especificação, a linha de comando e os ganchos são [estáveis na 1.x](#compatibilidade-na-1x). A fidelidade varia com o protocolo: veja os [resultados medidos](#resultados-medidos) e os [limites](#limites) antes de depender de um simulador.
 
 O projeto se chamava Camazotz até a versão 0.5.0. *Zotz* quer dizer morcego em várias línguas maias, e Camazotz é o deus-morcego do Xibalbá. O morcego entende um espaço que não vê pelo eco que volta; o Zotz faz o mesmo com protocolos.
 
@@ -24,7 +24,9 @@ sha256sum --check --ignore-missing SHA256SUMS &&
 install -Dm755 zotz-x86_64-unknown-linux-musl ~/.local/bin/zotz
 ```
 
-Em aarch64, troque `x86_64` por `aarch64`. O `~/.local/bin` precisa estar no `PATH`. Também dá para compilar a partir do repositório com Rust 1.88 ou mais novo. O CI só testa no Linux:
+Em aarch64, troque `x86_64` por `aarch64`. O `~/.local/bin` precisa estar no `PATH`. Para atualizar, rode os mesmos comandos e leia o [guia de atualização](docs/upgrading.md).
+
+O Zotz ainda não está no crates.io, então `cargo install zotz` não o encontra. Também dá para compilar a partir do repositório, com Rust 1.88 ou mais novo:
 
 ```sh
 git clone --branch v1.0.0 https://github.com/The-Hades-Organization/Zotz zotz
@@ -44,7 +46,7 @@ O binário tem todos os comandos, com estes limites:
 
 ## Início rápido
 
-Os exemplos usam as capturas do repositório. Clone-o para segui-los, mesmo que tenha instalado o binário:
+Os exemplos usam as capturas do repositório. Clone-o para segui-los, a não ser que já tenha feito isso para compilar o Zotz:
 
 ```sh
 git clone --depth 1 --branch v1.0.0 https://github.com/The-Hades-Organization/Zotz zotz
@@ -57,6 +59,8 @@ Infira o protocolo de uma captura Modbus/TCP do corpus de testes e meça o simul
 zotz infer corpus/modbus/capture.pcap -o spec.json
 zotz fidelity --spec spec.json corpus/modbus/capture.pcap
 ```
+
+O relatório traz o resultado por nível e depois por tipo de mensagem:
 
 ```
 | Level | Check | Passed | Share |
@@ -99,6 +103,26 @@ zotz emit simulator --spec spec.json --recording corpus/modbus/capture.pcap -o d
 
 O segundo comando compila o simulador, então precisa do Rust. Ele deixa um executável independente em `device-sim/bin/device-simulator`.
 
+### Com o seu dispositivo
+
+Use um pcap que você já tem, ou ponha o `relay` entre o cliente e um dispositivo da sua bancada. Aqui o dispositivo está em `192.0.2.10:502`, e o cliente passa a se conectar em `127.0.0.1:5020`:
+
+```sh
+zotz relay --listen 127.0.0.1:5020 --upstream 192.0.2.10:502 --role server -o session.rec
+```
+
+Use o cliente normalmente e depois pare o `relay` com Ctrl+C. A gravação entra no lugar da captura:
+
+```sh
+zotz infer session.rec -o device.json
+zotz fidelity --spec device.json session.rec
+zotz simulate --spec device.json --recording session.rec --listen 127.0.0.1:5020
+```
+
+O Zotz aprende comparando mensagens, então grave cada ação várias vezes, com valores diferentes. Para UDP, acrescente `--transport udp` ao `relay`.
+
+Se é o dispositivo que se conecta, faça-o se conectar ao `relay`, ponha o endereço do seu software em `--upstream` e use `--role client`. No `simulate`, use `--connect` com esse endereço no lugar de `--listen`.
+
 ## O que sai
 
 | Saída | Comando |
@@ -111,6 +135,8 @@ O segundo comando compila o simulador, então precisa do Rust. Ele deixa um exec
 | Descrição Kaitai Struct, parser Rust com `nom`, gramática de fuzzing | [`emit kaitai`, `emit nom`, `emit fuzz`](docs/emit.md) |
 | Relatório em Markdown e diagrama de estados | `emit report`, `emit diagram` |
 | Diferenças entre duas versões de um protocolo | `compare` |
+| Especificação com as suas correções: campos renomeados, unidos, divididos ou reclassificados no terminal | [`review`](docs/review.md) |
+| Cópia de uma captura, gravação ou especificação com as credenciais que ele reconhece trocadas | [`mask`, `export --sanitize`](#arquivos-que-você-compartilha-e-arquivos-que-você-recebe) |
 
 [docs/cli.md](docs/cli.md) tem um exemplo de cada comando.
 
@@ -140,7 +166,7 @@ captura ─► mensagens ─► tipos de mensagem ─► campos ─► sentido d
 | **N4 Tempo e eventos espontâneos** | Respeitar intervalos e timeouts e enviar mensagens sem ser perguntado |
 | **N5 Comportamento** | Reagir como o original a entradas novas, por ganchos que um humano completa |
 
-A primeira meta é o N4 contra um simulador de referência. O N5 sempre depende de um humano. Detalhes em [docs/fidelity.md](docs/fidelity.md).
+O `zotz fidelity` mede do N0 ao N4. O N5 nunca é inferido: quem escreve é um humano. Detalhes em [docs/fidelity.md](docs/fidelity.md).
 
 ## Resultados medidos
 
@@ -158,7 +184,7 @@ Parcela das trocas que passa em cada nível, em parte do [corpus de testes](corp
 | `bannerbin` | Binário, sem prefixo de tamanho, o dispositivo fala primeiro | 22,6% | 0,0% | 38,3% | 58,3% |
 | `mixseg` | Binário, pedido e resposta não pareados pela inferência | - | 0,7% | - | 95,3% |
 
-`-` quer dizer que o nível não se aplica ou não pôde ser medido. No `modbus` e no `statusbyte`, o N4 é zero porque o Zotz deixou algumas respostas gravadas sem o pedido delas e as contou como mensagens espontâneas. Das 31 pastas do corpus, 21 medem 100% em N1. A [tabela completa](docs/fidelity.md#measured-on-the-corpus) traz todas, com as contagens e os comandos.
+`-` quer dizer que o nível não se aplica ou não pôde ser medido. No `modbus` e no `statusbyte`, o N4 é zero porque o Zotz deixou algumas respostas gravadas sem o pedido delas e as contou como mensagens espontâneas. Das 31 pastas do corpus, 21 medem 100% em N1. A [tabela completa](docs/fidelity.md#measured-on-the-corpus) traz todas, com as contagens e os comandos, e a [issue 116](https://github.com/The-Hades-Organization/Zotz/issues/116) acompanha os números baixos.
 
 Os números vêm de `zotz infer` seguido de `zotz fidelity` sobre a mesma captura, na versão 1.0.0. Eles dizem o quanto o simulador reproduz o que foi gravado, não como responde a pedidos que nunca foram capturados. A maior parte do corpus é sintética, feita para este projeto.
 
@@ -197,11 +223,37 @@ O `zotz sims` gerencia uma pasta de simuladores gerados: compila versões, roda 
 
 Ver [docs/architecture.md](docs/architecture.md).
 
+## Arquivos que você compartilha e arquivos que você recebe
+
+Capturas e especificações podem levar senhas, números de série e endereços. Faça uma cópia mascarada antes de compartilhar:
+
+```sh
+zotz mask capture.pcap -o masked.pcap
+```
+
+**O `mask` não acha todos os segredos.** Ele se guia pelo nome da chave e por isso deixa passar, entre outros, `password|abc`, um segredo com um nome que ele não conhece e um valor dividido entre dois datagramas UDP. Procure no arquivo mascarado os valores que você conhece antes de compartilhar. Dá para acrescentar regras suas com `--mask-file`. O [docs/sanitizing.md](docs/sanitizing.md#check-the-file-before-you-share-it) lista o que ele não acha.
+
+Com arquivos de outra pessoa:
+
+- Um `manifest.toml` pode indicar um programa que decifra a captura. O Zotz só o executa com `--allow-manifest-plugin`; sem a opção, o comando para e mostra o que seria executado. Veja que programa é esse antes de usar a opção.
+- Numa pasta de simuladores, só `zotz sims run` e `zotz sims build` executam código da pasta. O `emit simulator --build` também executa, quando a pasta de saída já tem um crate.
+
+Só o seu usuário pode ler os arquivos que o Zotz cria (modo 0600). Um arquivo que já existe mantém as permissões que tinha.
+
+## Compatibilidade na 1.x
+
+O arquivo de especificação, a linha de comando e os ganchos só mudam de forma incompatível numa versão principal nova, ou quando uma correção de segurança não deixa outra saída. Um comando ou opção que muda de nome aceita o antigo até lá.
+
+O que o Zotz infere e o que o simulador responde podem mudar em qualquer versão, então guarde o arquivo de especificação que você revisou em vez de inferir de novo. A API Rust dos crates, a saída `--json` do `zotz sims` e as ferramentas MCP também ficam de fora. A lista completa está em [docs/stability.md](docs/stability.md).
+
+Só a última versão da 1.x recebe [correções de segurança](SECURITY.md#política-de-segurança). Um simulador gerado tem o motor da versão que o compilou: compile de novo para receber uma correção.
+
 ## Limites
 
-- Tráfego cifrado sem a chave é detectado e avisado, não analisado.
+- Tráfego cifrado só é detectado e avisado, a não ser que você tenha a chave: `--tls-keylog` lê TLS 1.2 e 1.3 com um key log (`SSLKEYLOGFILE`), e `--decrypt-plugin` roda [um programa seu](docs/v0.3.0/decrypt.md#cipher-plugins) que decifra.
 - A lógica interna do dispositivo (N5) e o que nunca apareceu numa captura não são inferidos.
 - O Zotz só aprende com tráfego gravado. Sondar o dispositivo para aprender mais e reenviar mensagens alteradas ainda não existem; estão planejados para [depois da 1.0](docs/roadmap.md#after-10). `diff`, `fidelity` e `accept` podem enviar requisições a um dispositivo: o do endereço que você indicar ou, com `--allow-active`, o primeiro que se conectar à porta que você abrir.
+- O CI só testa no Linux. A versão 1.0.0 se apoia em testes automáticos, no corpus e numa auditoria de segurança feita pelo próprio projeto; não houve um período de uso antes dela. O `zotz capture` foi compilado e lido, mas não experimentado.
 
 ## Uso responsável
 
@@ -209,7 +261,9 @@ Capture só o tráfego que você tem autorização para capturar. Em dispositivo
 
 ## Desenvolvimento
 
-Rust 1.88 ou mais novo. Os comandos do CI estão no [CONTRIBUTING.md](CONTRIBUTING.md). Os alvos de teste ficam fora do repositório ([docs/targets.md](docs/targets.md)).
+Rust 1.88 ou mais novo. Os comandos do CI estão no [CONTRIBUTING.md](CONTRIBUTING.md).
+
+Os alvos de teste (simuladores de referência, capturas, resultados) ficam fora do repositório; ver [docs/targets.md](docs/targets.md).
 
 ## Documentação
 
@@ -217,11 +271,14 @@ Em inglês:
 
 - [docs/cli.md](docs/cli.md): todos os comandos, com exemplos e códigos de saída.
 - [docs/stability.md](docs/stability.md): o que é estável e como muda.
-- [docs/upgrading.md](docs/upgrading.md): como passar da 0.5 para uma versão mais nova.
+- [docs/upgrading.md](docs/upgrading.md): o que fazer quando você vem de uma versão anterior, e como voltar.
 - [docs/roadmap.md](docs/roadmap.md): funcionalidades por versão.
 - [docs/fidelity.md](docs/fidelity.md): níveis de fidelidade e como são medidos.
+- [docs/spec-format.md](docs/spec-format.md): o arquivo de especificação.
+- [docs/hooks.md](docs/hooks.md): o comportamento que você mesmo escreve.
+- [docs/review.md](docs/review.md): como ver uma especificação sobre uma captura e corrigi-la.
 - [docs/architecture.md](docs/architecture.md): etapas e crates.
-- [docs/sims-manager.md](docs/sims-manager.md) e [docs/sims-mcp.md](docs/sims-mcp.md): o gerenciador de simuladores.
+- [docs/sims-manager.md](docs/sims-manager.md) e [docs/sims-mcp.md](docs/sims-mcp.md): o gerenciador de simuladores, pela linha de comando, por MCP e como interface gráfica (`gui/`).
 - [docs/sanitizing.md](docs/sanitizing.md): como mascarar valores sensíveis em capturas e especificações.
 - [docs/targets.md](docs/targets.md): alvos de teste, manifesto e rotina de validação.
 - [docs/decisions.md](docs/decisions.md): decisões tomadas e questões em aberto.
