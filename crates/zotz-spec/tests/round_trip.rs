@@ -173,6 +173,17 @@ fn given_a_newer_schema_version_when_read_then_it_is_refused_by_version() {
         Err(SpecError::UnsupportedSchemaVersion { found: 99, supported }) => assert_eq!(supported, SCHEMA_VERSION),
         other => panic!("expected UnsupportedSchemaVersion, got {other:?}"),
     }
+    let message = Spec::from_json(json).unwrap_err().to_string();
+    assert!(message.contains("newer Zotz"), "{message}");
+}
+
+#[test]
+fn given_version_zero_when_read_then_it_is_refused() {
+    let read = Spec::from_json(r#"{"schema_version": 0}"#);
+    assert!(matches!(
+        read,
+        Err(SpecError::UnsupportedSchemaVersion { found: 0, .. })
+    ));
 }
 
 #[test]
