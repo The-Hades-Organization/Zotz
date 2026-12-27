@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- `mask` and `export --sanitize` recognise a key as the name of an XML element (`<Password>`, `<ns:Token>`) and as the last word of a camel case name (`authToken`).
+
 ## [0.5.1] - 2026-12-27
 
 Zotz can now be installed without compiling. The commands, the specification format and the hooks are the same as in 0.5.0.

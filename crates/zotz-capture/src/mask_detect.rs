@@ -4,6 +4,8 @@
 
 use zotz_spec::SensitiveKind;
 
+use crate::mask_xml::find_xml_values;
+
 /// Trecho de bytes que contém um valor sensível.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Span {
@@ -65,6 +67,7 @@ pub fn find_sensitive(data: &[u8]) -> Vec<Span> {
     find_key_values(data, CREDENTIAL_KEYS, SensitiveKind::Credential, &mut spans);
     find_auth_headers(data, &mut spans);
     find_key_values(data, SERIAL_KEYS, SensitiveKind::Serial, &mut spans);
+    find_xml_values(data, &mut spans);
     find_macs(data, &mut spans);
     find_ipv4(data, &mut spans);
     resolve_overlaps(spans)
@@ -134,12 +137,18 @@ fn starts_with_ignore_case(data: &[u8], index: usize, word: &str) -> bool {
         .is_some_and(|candidate| candidate.eq_ignore_ascii_case(word.as_bytes()))
 }
 
+/// A capital after a small letter starts a word, as the `T` of `authToken`.
+pub(crate) fn camel_boundary(data: &[u8], index: usize) -> bool {
+    index > 0 && data[index].is_ascii_uppercase() && data[index - 1].is_ascii_lowercase()
+}
+
 /// Procura `chave` seguida de `:`/`=` (JSON, query, cabeçalho), de espaço no início de linha (`PASS valor`) ou de NUL
 /// entre tokens, e mascara o valor.
 fn find_key_values(data: &[u8], keys: &[&str], kind: SensitiveKind, spans: &mut Vec<Span>) {
     let mut index = 0;
     while index < data.len() {
-        let at_boundary = data[index].is_ascii_alphabetic() && (index == 0 || !is_word(data[index - 1]));
+        let at_boundary = data[index].is_ascii_alphabetic()
+            && (index == 0 || !is_word(data[index - 1]) || camel_boundary(data, index));
         if at_boundary {
             // A chave mais longa que casa nesta posição vence (`password` antes de `pass`).
             let longest = keys
@@ -429,6 +438,13 @@ mod tests {
     #[test]
     fn key_inside_a_larger_word_is_not_a_credential() {
         assert!(found("monkey=banana passage=1").is_empty());
+    }
+
+    #[test]
+    fn a_key_can_be_the_last_word_of_a_camel_case_name() {
+        let hits = found(r#"{"authToken": "abc", "userPassword":"def"} deviceSerial=ghi"#);
+        let values: Vec<&str> = hits.iter().map(|(value, _)| value.as_str()).collect();
+        assert_eq!(values, ["abc", "def", "ghi"]);
     }
 
     #[test]

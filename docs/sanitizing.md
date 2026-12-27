@@ -15,11 +15,17 @@ sensitive), `--seed <N>` (reproducible mapping; random by default), `--json` (th
 
 ## What is masked
 
-- Credentials: the value after keys such as `user`, `pass`, `password`, `token`, `key`, `secret` in text and JSON, and
-  authentication headers.
-- Serials: constant alphanumeric identifiers in identification responses.
+- Credentials: the value after keys such as `user`, `pass`, `password`, `token`, `key`, `secret` in text and JSON, the
+  text of XML elements named by them (`<Password>`, `<ns:Token>`), and authentication headers. The key can be the last
+  word of a longer name (`new_password`, `authToken`, `<UserPassword>`).
+- Serials: the value after keys such as `serial`, `serialNumber`, `deviceid`, `imei`, in the same forms, and constant
+  alphanumeric identifiers in identification responses.
 - MACs (`xx:xx:..`, `xx-xx-..`) and IP addresses, in payloads and in the Ethernet and IP headers.
 - Anything a mask file names.
+
+Detection goes by the name of the key. A secret under another name (`<Proof>`, `sid` outside a cookie header), in an
+element inside the named one, in XML escaped inside another document (`&lt;Password&gt;`), or in a binary field needs a
+rule in the mask file. Look at the output before you share it.
 
 ## Guarantees
 

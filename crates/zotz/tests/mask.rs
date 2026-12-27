@@ -165,3 +165,49 @@ fn mask_rejects_an_unrecognised_input() {
     assert_eq!(result.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&result.stderr).contains("not a capture"));
 }
+
+/// The synthetic captures whose credentials and serials are XML elements.
+#[test]
+fn the_values_of_xml_elements_in_the_corpus_are_masked() {
+    let corpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus");
+    let dir = workdir("xml");
+    for (name, tags) in [
+        ("httpauth", &["<User>", "<Serial>"][..]),
+        ("soapweb", &["<e:Token>"][..]),
+    ] {
+        let input = corpus.join(name).join("capture.pcap");
+        let original = std::fs::read(&input).unwrap();
+        let values = tags
+            .iter()
+            .flat_map(|tag| texts_after(&original, tag))
+            .collect::<Vec<_>>();
+        assert!(values.len() > 10, "{name}: {}", values.len());
+        for command in [&["mask"][..], &["export", "--sanitize"][..]] {
+            let output = dir.join(format!("{name}-{}.pcap", command[0]));
+            let result = zotz(&[command, &["-o", as_str(&output), as_str(&input)]].concat());
+            assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+            let masked = std::fs::read(&output).unwrap();
+            assert!(tags.iter().all(|tag| contains(&masked, tag)), "{name}: the tags stay");
+            for value in &values {
+                assert!(
+                    !contains(&masked, value),
+                    "{name}: {value} is in the output of {command:?}"
+                );
+            }
+        }
+    }
+}
+
+fn texts_after(data: &[u8], tag: &str) -> Vec<String> {
+    data.windows(tag.len())
+        .enumerate()
+        .filter(|(_, window)| *window == tag.as_bytes())
+        .map(|(at, _)| {
+            let text = data[at + tag.len()..]
+                .split(|byte| *byte == b'<')
+                .next()
+                .unwrap_or_default();
+            String::from_utf8(text.to_vec()).expect("the values are text")
+        })
+        .collect()
+}
