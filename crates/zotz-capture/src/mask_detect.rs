@@ -100,7 +100,7 @@ fn find_named(data: &[u8], depth: usize, mark: usize, spans: &mut Vec<Span>) {
     if depth < MAX_DEPTH {
         for run in decode_runs(data) {
             let mut inside = Vec::new();
-            find_named(&run.text, depth + 1, usize::from(run.marked), &mut inside);
+            find_named(&run.text, depth + 1, run.mark(mark), &mut inside);
             spans.extend(inside.into_iter().filter(|span| span.start < span.end).map(|span| {
                 let (start, end) = run.original(span.start, span.end);
                 Span { start, end, ..span }
@@ -728,6 +728,7 @@ mod tests {
             "password%253D%",
             "\"Authorization%3A%20Bearer%20%\"",
             "h=1&Cookie%3A%20sid%3D%",
+            "x&Authorization%253A%2520Bearer%2520%",
             "u=rtsp%3A%2F%2Fadmin%3A%%40host",
             r#"{"passwords":["%"]}"#,
             r#"{"tokens":[{"id":"%"}]}"#,

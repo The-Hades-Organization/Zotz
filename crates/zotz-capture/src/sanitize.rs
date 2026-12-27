@@ -489,34 +489,77 @@ fn address_ranges(layout: &Layout) -> (std::ops::Range<usize>, std::ops::Range<u
 }
 
 /// Masks the segments of a flow as one stream. Two connections can have the same ports and the same numbers, and then
-/// different bytes for the same place: the segments that lose theirs are another stream, and keep their content.
+/// there are different bytes for the same place. Each reading of the stream puts on top the segments that no reading had
+/// whole yet, over all the others, and a byte is masked when any reading masks it. No segment gets bytes of another.
 fn mask_flow(frames: &mut [(SanitizedFrame, Layout)], flow: &Flow, masker: &mut Masker) {
-    let mut segments: Vec<&Segment> = flow.segments.iter().collect();
-    for _ in 0..MAX_RECENT_FLOWS {
-        segments = mask_stream(frames, &segments, masker);
-        if segments.is_empty() {
-            return;
+    let segments = &flow.segments;
+    let (places, length) = places_of(segments);
+    let mut stream = vec![0u8; length];
+    // From the last to the first, which is the one that stays: a keep-alive repeats a byte with another value.
+    for (segment, place) in segments.iter().zip(&places).rev() {
+        let payload = &frames[segment.frame].0.data[segment.start..segment.end];
+        stream[*place..place + payload.len()].copy_from_slice(payload);
+    }
+    let is_whole = |stream: &[u8], place: usize, payload: &[u8]| stream[place..place + payload.len()] == *payload;
+    let mut left: Vec<usize> = (0..segments.len())
+        .filter(|index| {
+            let segment = &segments[*index];
+            let payload = &frames[segment.frame].0.data[segment.start..segment.end];
+            !is_whole(&stream, places[*index], payload)
+        })
+        .collect();
+    if left.is_empty() {
+        masker.mask_in_place(&mut stream);
+        for (segment, place) in segments.iter().zip(&places) {
+            let payload = &mut frames[segment.frame].0.data[segment.start..segment.end];
+            payload.copy_from_slice(&stream[*place..place + payload.len()]);
+        }
+        return;
+    }
+
+    let originals: Vec<Vec<u8>> = segments
+        .iter()
+        .map(|segment| frames[segment.frame].0.data[segment.start..segment.end].to_vec())
+        .collect();
+    for reading in 0..MAX_RECENT_FLOWS {
+        if reading > 0 {
+            if left.is_empty() {
+                return;
+            }
+            for index in (0..segments.len()).rev().chain(left.iter().rev().copied()) {
+                let place = places[index];
+                stream[place..place + originals[index].len()].copy_from_slice(&originals[index]);
+            }
+            left.retain(|index| !is_whole(&stream, places[*index], &originals[*index]));
+        }
+        let mut masked = stream.clone();
+        masker.mask_in_place(&mut masked);
+        for ((segment, place), original) in segments.iter().zip(&places).zip(&originals) {
+            if !is_whole(&stream, *place, original) {
+                continue;
+            }
+            let payload = &mut frames[segment.frame].0.data[segment.start..segment.end];
+            for ((byte, original), masked) in payload.iter_mut().zip(original).zip(&masked[*place..]) {
+                if byte == original {
+                    *byte = *masked;
+                }
+            }
         }
     }
-    for segment in segments {
+    for index in left {
+        let segment = &segments[index];
         masker.mask_in_place(&mut frames[segment.frame].0.data[segment.start..segment.end]);
     }
 }
 
-/// Masks the segments as one stream, where the first one captured has each byte. Returns the ones it left as they were,
-/// because another one has different bytes in their place.
-fn mask_stream<'a>(
-    frames: &mut [(SanitizedFrame, Layout)],
-    segments: &[&'a Segment],
-    masker: &mut Masker,
-) -> Vec<&'a Segment> {
-    // Where each segment goes in the stream, with the holes made short.
+/// Where each segment goes in the stream, with the holes made short, and the length of the stream.
+fn places_of(segments: &[Segment]) -> (Vec<usize>, usize) {
     let mut order: Vec<usize> = (0..segments.len()).collect();
     order.sort_by_key(|index| segments[*index].offset);
     let mut places = vec![0usize; segments.len()];
     let (mut length, mut covered) = (0usize, None);
     for index in order {
-        let segment = segments[index];
+        let segment = &segments[index];
         let end = *covered.get_or_insert(segment.offset);
         let hole = segment.offset - end;
         // A segment that starts before what is covered so far overlaps it: the order says it does not start before all.
@@ -530,28 +573,7 @@ fn mask_stream<'a>(
         length = length.max(place + size);
         covered = Some(end.max(segment.offset + size as i64));
     }
-    let mut stream = vec![0u8; length];
-    // From the last to the first, which is the one that stays: a keep-alive repeats a byte with another value.
-    for (segment, place) in segments.iter().zip(&places).rev() {
-        stream[*place..place + segment.end - segment.start]
-            .copy_from_slice(&frames[segment.frame].0.data[segment.start..segment.end]);
-    }
-    let mut replaced = Vec::new();
-    let mut kept = Vec::with_capacity(segments.len());
-    for (segment, place) in segments.iter().zip(places) {
-        let size = segment.end - segment.start;
-        if frames[segment.frame].0.data[segment.start..segment.end] == stream[place..place + size] {
-            kept.push((segment, place));
-        } else {
-            replaced.push(*segment);
-        }
-    }
-    masker.mask_in_place(&mut stream);
-    for (segment, place) in kept {
-        let size = segment.end - segment.start;
-        frames[segment.frame].0.data[segment.start..segment.end].copy_from_slice(&stream[place..place + size]);
-    }
-    replaced
+    (places, length)
 }
 
 fn mask_addresses(data: &mut [u8], layout: &Layout, masker: &mut Masker) {

@@ -475,3 +475,46 @@ fn a_keep_alive_does_not_split_a_value() {
     assert_eq!(payloads[1], b"\0");
     assert!(payloads[2].ends_with(b"&x=1") && !contains(&payloads[2], b"r3tAA"));
 }
+
+#[test]
+fn a_value_is_found_in_either_of_two_connections_with_the_same_numbers() {
+    let at = |sequence, payload: &[u8]| tcp_frame(true, sequence, payload);
+    for (name, frames) in [
+        (
+            "short",
+            vec![at(101, b"GET /\r\n"), at(101, b"password=S3c"), at(113, b"r3tAA&")],
+        ),
+        (
+            "pair",
+            vec![
+                at(101, b"x=1&y=2\r\n"),
+                at(101, b"x=9&"),
+                at(105, b"password="),
+                at(114, b"r3tAA&"),
+            ],
+        ),
+        (
+            "same start",
+            vec![
+                at(101, b"password=S3c"),
+                at(113, b"xyzab&"),
+                at(101, b"password=S3c"),
+                at(113, b"r3tAA&"),
+            ],
+        ),
+        (
+            "probe",
+            vec![at(101, b"password=S3c"), at(113, b"\0"), at(113, b"r3tAA&")],
+        ),
+    ] {
+        let sizes: Vec<usize> = frames.iter().map(|frame| frame.len() - 54).collect();
+        let payloads = sanitized_payloads(&format!("same-{name}.pcap"), frames);
+        assert!(payloads.iter().map(Vec::len).eq(sizes), "{name}");
+        for payload in &payloads {
+            assert!(
+                !contains(payload, b"S3c") && !contains(payload, b"r3tAA"),
+                "{name}: {payload:?}"
+            );
+        }
+    }
+}

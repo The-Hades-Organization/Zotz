@@ -8,7 +8,7 @@ pub(crate) struct Decoded {
     pub text: Vec<u8>,
     start: usize,
     /// The text has [`NOT_A_LINE`] before what was decoded.
-    pub marked: bool,
+    marked: bool,
     /// The places in the text that were codes, each two bytes longer in the original.
     codes: Vec<usize>,
 }
@@ -18,6 +18,14 @@ pub(crate) struct Decoded {
 const NOT_A_LINE: u8 = b'-';
 
 impl Decoded {
+    /// The length of the mark at the start of the text; `outer` is the one of the text it was decoded from.
+    pub(crate) fn mark(&self, outer: usize) -> usize {
+        match self.start {
+            0 => outer,
+            _ => usize::from(self.marked),
+        }
+    }
+
     /// The original range of a range of the text.
     pub(crate) fn original(&self, start: usize, end: usize) -> (usize, usize) {
         let place = |at: usize| {
