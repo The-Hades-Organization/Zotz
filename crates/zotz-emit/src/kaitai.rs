@@ -15,6 +15,7 @@ use crate::layout::{
     Emitted, FieldStep, Kind, Layout, Step, classify, describe, hex_literal, is_number_width, layouts, snake, unique,
 };
 use crate::simulator::GeneratedFile;
+use crate::text::{code_span, is_unprintable, one_line};
 
 /// Opções de `emit kaitai`.
 #[derive(Debug, Clone, Default)]
@@ -244,7 +245,7 @@ pub fn build_kaitai(spec: &Spec, options: &KaitaiOptions) -> Result<(KsyFile, us
         Some(name) => valid_id(name)?,
         None => snake(&spec.protocol.name),
     };
-    let all = layouts(spec);
+    let all = layouts(spec, &[]);
     if all.is_empty() {
         return Err(KaitaiError::NoMessage);
     }
@@ -307,10 +308,10 @@ pub fn build_kaitai(spec: &Spec, options: &KaitaiOptions) -> Result<(KsyFile, us
     if let Some(machine) = &spec.states {
         let _ = write!(
             doc,
-            " Conversation state machine (documentation only): {} states, {} transitions, initial state `{}`.",
+            " Conversation state machine (documentation only): {} states, {} transitions, initial state {}.",
             machine.states.len(),
             machine.transitions.len(),
-            machine.initial
+            code_span(&machine.initial)
         );
     }
     let fallback = if dispatch.is_none() {
@@ -482,7 +483,14 @@ impl Builder<'_> {
             let names: Vec<String> = layout
                 .omitted
                 .iter()
-                .map(|field| format!("{} (offset {}, width {})", field.name, field.offset, field.width))
+                .map(|field| {
+                    format!(
+                        "{} (offset {}, width {})",
+                        bare_name(&field.name),
+                        field.offset,
+                        field.width
+                    )
+                })
                 .collect();
             notes.push(format!("Fields kept as documentation only: {}.", names.join(", ")));
         }
@@ -531,7 +539,7 @@ impl Builder<'_> {
                         encoding: KsyEncoding::Utf8,
                         size: KsySize::Eos,
                     },
-                    Some(&body_doc(body)),
+                    Some(&body_doc(body, bare_name)),
                 )),
                 Step::Rest => seq.push(plain(
                     "rest",
@@ -751,14 +759,15 @@ fn enum_values(values: &[u64]) -> Vec<(u64, String)> {
     values.iter().map(|value| (*value, format!("v_{value}"))).collect()
 }
 
-pub(crate) fn body_doc(body: &MessageBody) -> String {
+/// The schema of a JSON body in a sentence; `name` writes each path the way the output needs.
+pub(crate) fn body_doc(body: &MessageBody, name: fn(&str) -> String) -> String {
     let fields = body.schema.json_fields();
     let listed: Vec<String> = fields
         .iter()
         .map(|field| {
             format!(
                 "{}: {}{}",
-                field.path,
+                name(&field.path),
                 field.json_type.as_str(),
                 if field.optional { "?" } else { "" }
             )
@@ -781,8 +790,47 @@ fn decode_hex(text: &str) -> Option<Vec<u8>> {
 
 // --- Renderização do YAML ---
 
+/// A single-quoted YAML scalar. The caller leaves no line break in `text`: YAML would fold it.
 fn quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', "''"))
+}
+
+/// A name in the middle of a `doc`, without backticks. [`quote_doc`] takes care of the rest.
+fn bare_name(text: &str) -> String {
+    text.replace('`', "'")
+}
+
+/// A `doc` value. The Kaitai compiler copies it into comments and docstrings of the language it generates, so the text
+/// must not close those either: no `*/`, `]#` (Nim), double quote or backslash. Its HTML target copies the text as
+/// markup, and a `<` before a space opens no tag.
+fn quote_doc(text: &str) -> String {
+    // Each pass only adds spaces, so none of them brings a new `*/` together.
+    let inert = one_line(text)
+        .replace('\\', "/")
+        .replace('"', "'")
+        .replace("*/", "* /")
+        .replace("/*", "/ *")
+        .replace("]#", "] #")
+        .replace("#[", "# [")
+        .replace('<', "< ");
+    quote(&inert)
+}
+
+/// A string literal of the Kaitai expression language, which has the backslash as its escape.
+fn expression_string(text: &str) -> String {
+    let mut out = String::from("\"");
+    for character in text.chars() {
+        match character {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            other if is_unprintable(other) && u32::from(other) <= 0xffff => {
+                let _ = write!(out, "\\u{:04x}", u32::from(other));
+            }
+            other => out.push(other),
+        }
+    }
+    out.push('"');
+    out
 }
 
 impl KsyKind {
@@ -853,7 +901,7 @@ impl KsyFile {
         if let Some(endian) = self.endian {
             let _ = writeln!(out, "  endian: {}", endian.suffix());
         }
-        let _ = writeln!(out, "doc: {}", quote(&self.doc));
+        let _ = writeln!(out, "doc: {}", quote_doc(&self.doc));
         out.push_str("seq:\n  - id: message\n");
         match (&self.dispatch, &self.fallback) {
             (Some(KsyDispatch::Opcode { cases, .. }), _) => {
@@ -869,11 +917,7 @@ impl KsyFile {
                 let selector = if *index == 0 { "selector" } else { "probe.token" };
                 let _ = writeln!(out, "    type:\n      switch-on: {selector}\n      cases:");
                 for (value, id) in cases {
-                    let _ = writeln!(
-                        out,
-                        "        {}: {id}",
-                        quote(&format!("\"{}\"", value.replace('"', "\\\"")))
-                    );
+                    let _ = writeln!(out, "        {}: {id}", quote(&expression_string(value)));
                 }
             }
             (None, Some(id)) => {
@@ -911,13 +955,13 @@ impl KsyFile {
         for ksy in &self.types {
             let _ = writeln!(out, "  {}:", ksy.id);
             if let Some(doc) = &ksy.doc {
-                let _ = writeln!(out, "    doc: {}", quote(doc));
+                let _ = writeln!(out, "    doc: {}", quote_doc(doc));
             }
             out.push_str("    seq:\n");
             for item in &ksy.seq {
                 let _ = writeln!(out, "      - id: {}", item.id);
                 if let Some(doc) = &item.doc {
-                    let _ = writeln!(out, "        doc: {}", quote(doc));
+                    let _ = writeln!(out, "        doc: {}", quote_doc(doc));
                 }
                 item.kind.render("        ", item.enum_id.as_deref(), &mut out);
                 match &item.repeat {

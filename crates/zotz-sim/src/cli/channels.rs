@@ -15,12 +15,14 @@ use zotz_spec::Transport;
 
 use super::args::SimulateOptions;
 use super::error::{CliError, EXIT_USAGE};
-use super::manifest::Manifest;
+use super::identities::{Identities, identities};
+use super::manifest::{self, Manifest};
 use super::run::run_labeled;
 use super::serve::{Served, ctrl_c, stopped};
 use super::shared::SharedPort;
 use super::source::{Source, Sources};
 use crate::Hooks;
+use crate::addresses::{Segment, segments};
 
 /// Um canal embutido no executável.
 pub struct BuiltInChannel {
@@ -70,6 +72,8 @@ struct Parsed {
 /// Um canal pronto para rodar.
 struct Planned {
     name: &'static str,
+    /// From the built-in specification; from the manifest when that one cannot be read or was replaced by a file.
+    transport: Transport,
     sources: Sources,
     options: SimulateOptions,
     hooks: Option<Arc<dyn Hooks>>,
@@ -255,11 +259,9 @@ fn plan(manifest: &'static str, channels: Vec<BuiltInChannel>, parsed: Parsed) -
             )));
         }
         // Com `--recording FILE` o executável segue o `simulate`: o endereço é obrigatório.
+        let declared = built_in.channels.iter().find(|declared| declared.name == name);
         if options.listen.is_none() && options.connect.is_none() && !from_file {
-            let port = built_in
-                .channels
-                .iter()
-                .find(|declared| declared.name == name)
+            let port = declared
                 .map(|declared| declared.port)
                 .ok_or_else(|| CliError::failure(format!("the built-in manifest has no channel `{name}`")))?;
             options.listen = Some(SocketAddr::from((Ipv4Addr::LOCALHOST, port)));
@@ -274,21 +276,35 @@ fn plan(manifest: &'static str, channels: Vec<BuiltInChannel>, parsed: Parsed) -
             (None, Some(common)) => Some(PathBuf::from(common).join(name)),
             (None, None) => None,
         };
+        let sources = Sources {
+            spec: cli.spec.clone().map_or(Source::Embedded(channel.spec), Source::File),
+            recording: cli
+                .recording
+                .clone()
+                .map_or(Source::Embedded(channel.recording), Source::File),
+            manifest: Some(manifest),
+        };
+        // A `--spec` file may be a pipe, which is read only once, by the channel. It also serves a single channel, which
+        // has nothing to collide with.
+        let embedded = match &sources.spec {
+            Source::Embedded(_) => sources.spec.spec().ok(),
+            Source::File(_) => None,
+        };
+        let transport = match (embedded, declared.map(|declared| declared.transport)) {
+            (Some(spec), _) => spec.protocol.transport,
+            (None, Some(manifest::Transport::Udp)) => Transport::Udp,
+            (None, _) => Transport::Tcp,
+        };
         planned.push(Planned {
             name,
-            sources: Sources {
-                spec: cli.spec.clone().map_or(Source::Embedded(channel.spec), Source::File),
-                recording: cli
-                    .recording
-                    .clone()
-                    .map_or(Source::Embedded(channel.recording), Source::File),
-                manifest: Some(manifest),
-            },
+            transport,
+            sources,
             options,
             hooks: channel.hooks,
             shared: None,
         });
     }
+    refuse_clashes(&planned)?;
     share_ports(&mut planned, values("listen"));
     refuse_shared("--log", planned.iter().filter_map(|c| c.options.log.as_ref()))?;
     refuse_shared(
@@ -298,7 +314,75 @@ fn plan(manifest: &'static str, channels: Vec<BuiltInChannel>, parsed: Parsed) -
     Ok(planned)
 }
 
-/// Canais com o mesmo endereço de escuta dividem a porta. A ordem é a de `--listen` (o primeiro recebe a conexão que
+/// Two channels of the same transport whose ports meet without being the same address: the second one could not open
+/// its port, or would take clients of the first. Nothing is opened before this check. TCP channels on the same address
+/// are not a clash ([`share_ports`]), and TCP and UDP ports are independent.
+fn refuse_clashes(planned: &[Planned]) -> Result<(), CliError> {
+    // Port 0 is "any free port": it never clashes.
+    let listening: Vec<(&Planned, SocketAddr)> = planned
+        .iter()
+        .filter_map(|channel| Some((channel, channel.options.listen?)))
+        .filter(|(_, address)| address.port() != 0)
+        .collect();
+    let [(first, _), _, ..] = listening.as_slice() else {
+        return Ok(());
+    };
+    // These options are common to every channel. A fleet that cannot be built, or that does not fit, is reported by
+    // each channel.
+    let instances = match identities(&first.options) {
+        Ok(Identities::Many(list)) => u32::try_from(list.len()).unwrap_or(u32::MAX),
+        _ => 1,
+    };
+    let ranges: Vec<(&Planned, SocketAddr, Vec<Segment>)> = listening
+        .into_iter()
+        .map(|(channel, address)| (channel, address, segments(address, instances).unwrap_or_default()))
+        .collect();
+    for (index, (channel, address, range)) in ranges.iter().enumerate() {
+        for (other, other_address, other_range) in &ranges[index + 1..] {
+            if channel.transport != other.transport || other_link(*address, *other_address) {
+                continue;
+            }
+            if address == other_address {
+                if channel.transport == Transport::Tcp {
+                    continue;
+                }
+                return Err(CliError::usage(format!(
+                    "channels `{}` and `{}` both listen on {address}, and only TCP channels can share an address; \
+                     give one of them another with --listen <channel>=<addr>",
+                    channel.name, other.name
+                )));
+            }
+            let clash = range
+                .iter()
+                .find_map(|segment| other_range.iter().find_map(|other| segment.first_common(other)));
+            if let Some(clash) = clash {
+                let fleet = if instances > 1 {
+                    format!(" (each takes {instances} ports, one per instance)")
+                } else {
+                    String::new()
+                };
+                return Err(CliError::usage(format!(
+                    "channels `{}` ({address}) and `{}` ({other_address}) would both listen on {clash}{fleet}; move \
+                     one of them with --listen <channel>=<addr>",
+                    channel.name, other.name
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Two link-local addresses of different network interfaces (`fe80::1%2`, `fe80::1%3`): the same text, not the same place.
+fn other_link(a: SocketAddr, b: SocketAddr) -> bool {
+    match (a, b) {
+        (SocketAddr::V6(a), SocketAddr::V6(b)) => {
+            a.scope_id() != 0 && b.scope_id() != 0 && a.scope_id() != b.scope_id()
+        }
+        _ => false,
+    }
+}
+
+/// Canais TCP com o mesmo endereço de escuta dividem a porta. A ordem é a de `--listen` (o primeiro recebe a conexão que
 /// nenhum reconhece); um canal na porta do manifesto vem depois dos dados por `--listen`.
 fn share_ports(planned: &mut [Planned], given: &[String]) {
     let mut order: Vec<&str> = given.iter().filter_map(|value| split_channel(value).0).collect();
@@ -307,7 +391,9 @@ fn share_ports(planned: &mut [Planned], given: &[String]) {
     let mut by_address: BTreeMap<SocketAddr, Vec<&'static str>> = BTreeMap::new();
     for channel in planned.iter() {
         // Porta 0 é "qualquer porta livre": cada canal ganha a sua, nada se divide.
-        if let Some(address) = channel.options.listen.filter(|address| address.port() != 0) {
+        if channel.transport == Transport::Tcp
+            && let Some(address) = channel.options.listen.filter(|address| address.port() != 0)
+        {
             by_address.entry(address).or_default().push(channel.name);
         }
     }
@@ -450,6 +536,17 @@ mod tests {
         [[channel]]\nname = \"mgmt\"\nrole = \"server\"\ntransport = \"udp\"\nport = 7601\nexpected_level = \"N1\"\n";
 
     fn planned(args: &[&str]) -> Result<Vec<Planned>, CliError> {
+        planned_with(MANIFEST, args)
+    }
+
+    /// The same two channels, both over `transport`.
+    fn planned_over(transport: &str, args: &[&str]) -> Result<Vec<Planned>, CliError> {
+        let wanted = format!("\"{transport}\"");
+        let manifest = MANIFEST.replace("\"tcp\"", &wanted).replace("\"udp\"", &wanted);
+        planned_with(Box::leak(manifest.into_boxed_str()), args)
+    }
+
+    fn planned_with(manifest: &'static str, args: &[&str]) -> Result<Vec<Planned>, CliError> {
         let channel = |name| BuiltInChannel {
             name,
             spec: "{}",
@@ -458,11 +555,15 @@ mod tests {
         };
         let argv = std::iter::once("device").chain(args.iter().copied());
         let parsed = parse("device", argv).expect("opções válidas para o clap");
-        plan(MANIFEST, vec![channel("bus"), channel("mgmt")], parsed)
+        plan(manifest, vec![channel("bus"), channel("mgmt")], parsed)
     }
 
     fn refused(args: &[&str]) -> String {
-        match planned(args) {
+        usage_error(planned(args), args)
+    }
+
+    fn usage_error(planned: Result<Vec<Planned>, CliError>, args: &[&str]) -> String {
+        match planned {
             Ok(_) => panic!("{args:?} foi aceito"),
             Err(err) => {
                 assert_eq!(err.code(), EXIT_USAGE, "{err}");
@@ -560,14 +661,66 @@ mod tests {
 
     #[test]
     fn given_two_channels_on_one_address_when_planning_then_they_share_it_in_listen_order() {
-        let channels = planned(&["--listen", "mgmt=127.0.0.1:7700", "--listen", "bus=127.0.0.1:7700"]).expect("plano");
+        let channels = planned_over(
+            "tcp",
+            &["--listen", "mgmt=127.0.0.1:7700", "--listen", "bus=127.0.0.1:7700"],
+        )
+        .expect("plano");
         let port = channels[0].shared.as_ref().expect("porta dividida");
         assert!(Arc::ptr_eq(port, channels[1].shared.as_ref().expect("a mesma porta")));
         assert_eq!(port.channels(), ["mgmt", "bus"]);
-        let apart = planned(&["--listen", "mgmt=127.0.0.1:7700"]).expect("plano");
+        let apart = planned_over("tcp", &["--listen", "mgmt=127.0.0.1:7700"]).expect("plano");
         assert!(apart.iter().all(|channel| channel.shared.is_none()));
         let any = planned(&["--listen", "mgmt=127.0.0.1:0", "--listen", "bus=127.0.0.1:0"]).expect("plano");
         assert!(any.iter().all(|channel| channel.shared.is_none()));
+    }
+
+    #[test]
+    fn given_a_tcp_and_a_udp_channel_on_one_address_when_planning_then_each_opens_its_own_port() {
+        let channels = planned(&["--listen", "mgmt=127.0.0.1:7600", "--instances", "3"]).expect("plan");
+        assert_eq!(channels[0].options.listen, channels[1].options.listen);
+        assert!(channels.iter().all(|channel| channel.shared.is_none()));
+    }
+
+    #[test]
+    fn given_two_udp_channels_on_one_address_when_planning_then_it_is_a_usage_error() {
+        let args = ["--listen", "mgmt=127.0.0.1:7600"];
+        let message = usage_error(planned_over("udp", &args), &args);
+        assert!(
+            message.contains("`bus` and `mgmt`") && message.contains("only TCP"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn given_fleets_whose_port_ranges_meet_when_planning_then_the_first_common_address_is_named() {
+        // Ports 7600 and 7601 in the manifest: two instances of the first channel reach the second.
+        let args = ["--instances", "2"];
+        let message = usage_error(planned_over("tcp", &args), &args);
+        assert!(
+            message.contains("both listen on 127.0.0.1:7601") && message.contains("2 ports"),
+            "{message}"
+        );
+        assert!(message.contains("`bus`") && message.contains("`mgmt`"), "{message}");
+        assert!(planned_over("tcp", &["--instances", "1"]).is_ok());
+        assert!(planned(&["--instances", "2"]).is_ok(), "tcp and udp do not meet");
+        let apart = ["--instances", "2", "--listen", "mgmt=127.0.0.1:7602"];
+        assert!(planned_over("tcp", &apart).is_ok());
+        let shared = ["--instances", "2", "--listen", "mgmt=127.0.0.1:7600"];
+        assert!(planned_over("tcp", &shared).is_ok());
+    }
+
+    #[test]
+    fn given_every_interface_and_one_address_on_the_same_port_when_planning_then_it_is_a_usage_error() {
+        let args = ["--listen", "bus=0.0.0.0:7601"];
+        let message = usage_error(planned_over("tcp", &args), &args);
+        assert!(message.contains("both listen on 127.0.0.1:7601"), "{message}");
+        assert!(planned_over("tcp", &["--listen", "bus=127.0.0.2:7601"]).is_ok());
+        let args = ["--listen", "bus=[::]:7601"];
+        let message = usage_error(planned_over("tcp", &args), &args);
+        assert!(message.contains("both listen on 127.0.0.1:7601"), "{message}");
+        let links = ["--listen", "bus=[fe80::1%2]:7601", "--listen", "mgmt=[fe80::1%3]:7601"];
+        assert!(planned_over("tcp", &links).is_ok());
     }
 
     mod shared_port {
@@ -676,6 +829,16 @@ mod tests {
             let mut reply = [0u8; 2];
             timeout(WAIT, stream.read_exact(&mut reply)).await.unwrap().unwrap();
             reply.to_vec()
+        }
+
+        #[test]
+        fn given_a_specification_and_a_manifest_that_disagree_when_planning_then_the_specification_gives_the_transport()
+        {
+            // The manifest declares the second channel as UDP; both specifications are TCP.
+            let argv = ["device", "--listen", "mgmt=127.0.0.1:7600"];
+            let channels = vec![channel("bus", b"A1", b"a!"), channel("mgmt", b"B1", b"b!")];
+            let planned = plan(super::MANIFEST, channels, parse("device", argv).unwrap()).unwrap();
+            assert!(planned.iter().all(|channel| channel.shared.is_some()));
         }
 
         #[tokio::test]
