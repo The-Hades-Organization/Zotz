@@ -156,7 +156,7 @@ Still offline. The project is renamed from Camazotz to Zotz.
 | Hooks | `answer_unknown`, delayed replies, device streams and connection upgrades ([hooks.md](hooks.md)) |
 | Output | `emit simulator` requires the source of the Zotz crates, which are not on crates.io |
 
-## v0.6.0: stable surfaces
+## v0.6.0: stable surfaces, delivered 2026-12-27
 
 No new kind of analysis. The surfaces other people build on stop moving.
 
