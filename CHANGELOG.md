@@ -4,10 +4,6 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
-### Added
-
-- Specifications of earlier schema versions are read and upgraded in memory. There is still only version 1; files written by 0.5.1 are kept in the tests. The error for a newer version says that the file comes from a newer Zotz.
-
 ## [0.5.1] - 2026-12-27
 
 Zotz can now be installed without compiling. The commands, the specification format and the hooks are the same as in 0.5.0.
