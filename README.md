@@ -10,7 +10,7 @@ Zotz turns captured traffic into a device simulator. Give it a pcap of a device 
 
 [Website](https://zotz-hades.vercel.app)
 
-> **Status:** pre-1.0, current version 0.5.1. Fidelity depends on the protocol: see the [measured results](#measured-results) before relying on a simulator. Known limits are in [CHANGELOG.md](CHANGELOG.md) and the next steps in [docs/roadmap.md](docs/roadmap.md).
+> **Status:** pre-1.0, current version 0.5.2. Fidelity depends on the protocol: see the [measured results](#measured-results) before relying on a simulator. Known limits are in [CHANGELOG.md](CHANGELOG.md) and the next steps in [docs/roadmap.md](docs/roadmap.md).
 
 The project was called Camazotz until version 0.5.0. *Zotz* is the word for bat in several Mayan languages, and Camazotz is the bat god of Xibalba. A bat understands a space it cannot see from the echo that comes back; Zotz does the same with protocols.
 
@@ -37,7 +37,7 @@ The binary has every command, with these limits:
 | To do this | You also need |
 |---|---|
 | Infer, simulate, measure, compare, review, write the dissector, the Kaitai description, the parser source and the reports | Nothing |
-| `emit simulator` | The source of the Zotz crates, which the generated crate depends on: a clone (`--zotz-path DIR`), or the repository at a tag (`--zotz-git https://github.com/The-Hades-Organization/Zotz --zotz-rev v0.5.1`) |
+| `emit simulator` | The source of the Zotz crates, which the generated crate depends on: a clone (`--zotz-path DIR`), or the repository at a tag (`--zotz-git https://github.com/The-Hades-Organization/Zotz --zotz-rev v0.5.2`) |
 | Compile the generated simulator (`emit simulator --build`, `sims build`) | Rust 1.88 or newer and a C linker. The executable that comes out needs neither, nor the source |
 | `capture`, from a network interface | A build from the repository with `--features live` and libpcap. `relay` works in the binary |
 | The desktop interface | A build from [`gui/`](docs/sims-manager.md#the-desktop-interface), with Rust 1.100 or newer and the system libraries listed there |
@@ -47,7 +47,7 @@ The binary has every command, with these limits:
 The examples use the captures of the repository. Clone it to follow them, also when you installed the binary:
 
 ```sh
-git clone --depth 1 --branch v0.5.1 https://github.com/The-Hades-Organization/Zotz zotz
+git clone --depth 1 --branch v0.5.2 https://github.com/The-Hades-Organization/Zotz zotz
 cd zotz
 ```
 

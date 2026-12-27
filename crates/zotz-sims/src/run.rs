@@ -82,16 +82,13 @@ pub struct PlannedSegment {
 }
 
 impl PlannedSegment {
-    fn last_port(&self) -> u32 {
-        u32::from(self.first.port()) + self.count.saturating_sub(1)
-    }
-
     fn overlaps(&self, other: &Self) -> bool {
-        self.first.ip() == other.first.ip()
-            && self.first.port() != 0
-            && other.first.port() != 0
-            && u32::from(self.first.port()) <= other.last_port()
-            && u32::from(other.first.port()) <= self.last_port()
+        let segment = |planned: &Self| Segment {
+            ip: planned.first.ip(),
+            first_port: planned.first.port(),
+            count: planned.count,
+        };
+        segment(self).first_common(&segment(other)).is_some()
     }
 }
 
@@ -645,7 +642,9 @@ mod tests {
         let after = plan(&version(&[]), &config(10, "127.0.0.1:20100")).unwrap();
         assert!(conflicts(&after, std::slice::from_ref(&running)).is_empty());
         let other_ip = plan(&version(&[]), &config(10, "127.0.0.2:20000")).unwrap();
-        assert!(conflicts(&other_ip, &[running]).is_empty());
+        assert!(conflicts(&other_ip, std::slice::from_ref(&running)).is_empty());
+        let every_interface = plan(&version(&[]), &config(10, "0.0.0.0:20050")).unwrap();
+        assert_eq!(conflicts(&every_interface, &[running]).len(), 1);
     }
 
     #[test]

@@ -30,7 +30,7 @@ With the binary of a release and no checkout, point to the tag of the same versi
 
 ```sh
 zotz emit simulator --spec spec.json --recording capture.pcap -o ./device-sim \
-    --zotz-git https://github.com/The-Hades-Organization/Zotz --zotz-rev v0.5.1 --build
+    --zotz-git https://github.com/The-Hades-Organization/Zotz --zotz-rev v0.5.2 --build
 ```
 
 `src/hooks.rs` (or `src/hooks/<channel>.rs`) is written only when it does not exist. Everything else is generated

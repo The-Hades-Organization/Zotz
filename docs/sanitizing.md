@@ -15,11 +15,28 @@ sensitive), `--seed <N>` (reproducible mapping; random by default), `--json` (th
 
 ## What is masked
 
-- Credentials: the value after keys such as `user`, `pass`, `password`, `token`, `key`, `secret` in text and JSON, and
-  authentication headers.
-- Serials: constant alphanumeric identifiers in identification responses.
+- Credentials: the value after keys such as `user`, `pass`, `password`, `token`, `key`, `secret` in text and JSON, the
+  text of XML elements named by them (`<Password>`, `<ns:Token>`), and authentication headers. The key can be the last
+  word of a longer name (`new_password`, `authToken`, `<APIToken>`).
+- Serials: the value after keys such as `serial`, `serialNumber`, `deviceid`, `imei`, in the same forms, and constant
+  alphanumeric identifiers in identification responses.
 - MACs (`xx:xx:..`, `xx-xx-..`) and IP addresses, in payloads and in the Ethernet and IP headers.
 - Anything a mask file names.
+
+## Check the file before you share it
+
+Detection goes by the name of the key, so it does not find everything. These need a rule in the mask file:
+
+- a secret under another name (`<Proof>`, `sid` outside a cookie header) or in a binary field;
+- a secret in an element inside or after the named one (`<Token><Value>abc</Value></Token>`), unless that element also has
+  the name of a key, or in the text that follows an element inside it;
+- a secret beside its name in an attribute (`<param name="password">`), or in XML escaped inside another document
+  (`&lt;Password&gt;`).
+
+A value split between two UDP datagrams is not found, not even by a rule that looks for its key, because each datagram is
+read on its own. TCP is put back together first, up to 64 MiB in each direction.
+
+Look for the values you know (user names, serials, tokens) in the masked file before you share it.
 
 ## Guarantees
 

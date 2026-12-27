@@ -7,12 +7,13 @@ use std::fmt::Write as _;
 
 use zotz_spec::{
     ChecksumAlgorithm, ChecksumPosition, Direction, Endianness, Field, FieldRule, JsonClass, JsonField,
-    JsonTimestampFormat, JsonType, LengthForm, MessageBody, NodeClass, Occurs, SemanticClass, SizeRule, SizeSpan, Spec,
-    Structure, StructureNode, StructureShape, TagForm, normalized_path, parent_path, path_steps,
+    JsonTimestampFormat, JsonType, LengthForm, MessageBody, MessageType, NodeClass, Occurs, SemanticClass, SizeRule,
+    SizeSpan, Spec, Structure, StructureNode, StructureShape, TagForm, normalized_path, parent_path, path_steps,
 };
 
 use crate::layout::{Emitted, FieldStep, Kind, Layout, Step, layouts};
 use crate::simulator::GeneratedFile;
+use crate::text::code_span;
 
 /// Faixa aceita de `--max-depth`.
 pub const FUZZ_MAX_DEPTH_RANGE: std::ops::RangeInclusive<usize> = 1..=64;
@@ -44,7 +45,18 @@ pub struct FuzzOptions {
 pub enum FuzzError {
     NoMessage,
     MaxDepth(usize),
+    /// The message types up to this one pass [`MAX_GRAMMAR_BYTES`]: the grammar has one symbol per byte.
+    TooLong {
+        message: String,
+        bytes: usize,
+    },
 }
+
+/// Symbols the grammar defines for itself.
+const RESERVED_SYMBOLS: [&str; 7] = ["start", "session", "message", "byte", "printable", "alnum", "digit"];
+
+/// Bytes of all the message types of a grammar together, the records of their structures included.
+const MAX_GRAMMAR_BYTES: usize = 4 * 1024 * 1024;
 
 impl std::fmt::Display for FuzzError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -55,6 +67,11 @@ impl std::fmt::Display for FuzzError {
                 "--max-depth {value} is outside {} to {}",
                 FUZZ_MAX_DEPTH_RANGE.start(),
                 FUZZ_MAX_DEPTH_RANGE.end()
+            ),
+            Self::TooLong { message, bytes } => write!(
+                f,
+                "the message types take {bytes} bytes up to {message:?}, above the {MAX_GRAMMAR_BYTES} this output \
+                 supports"
             ),
         }
     }
@@ -85,6 +102,19 @@ struct Grammar {
 }
 
 impl Grammar {
+    /// Defines `<name>`, or `<name_2>`, `<name_3>`... when something else has the name; returns the symbol. The names of
+    /// the message types are taken from the start, so what is derived from one type never replaces another.
+    fn define_new(&mut self, name: &str, alternatives: impl FnOnce() -> Vec<Vec<String>>) -> String {
+        let mut symbol = format!("<{name}>");
+        let mut n = 2;
+        while !self.names.insert(symbol.clone()) {
+            symbol = format!("<{name}_{n}>");
+            n += 1;
+        }
+        self.rules.push((symbol.clone(), alternatives()));
+        symbol
+    }
+
     /// Define `<name>` se ainda não existe; devolve o símbolo.
     fn define(&mut self, name: &str, alternatives: impl FnOnce() -> Vec<Vec<String>>) -> String {
         let symbol = format!("<{name}>");
@@ -156,7 +186,11 @@ fn json_string(text: &str) -> String {
             '\\' => out.push_str("\\\\"),
             ' '..='~' => out.push(character),
             other => {
-                let _ = write!(out, "\\u{:04x}", u32::from(other));
+                // JSON escapes are UTF-16 units: a character above U+FFFF takes two.
+                let mut units = [0; 2];
+                for unit in other.encode_utf16(&mut units) {
+                    let _ = write!(out, "\\u{unit:04x}");
+                }
             }
         }
     }
@@ -180,12 +214,33 @@ fn endianness_name(endianness: Endianness) -> &'static str {
     }
 }
 
+/// Bytes the grammar of `message` has to write one by one: up to the end of its last field, plus one record of each
+/// structure made of records.
+fn message_bytes(spec: &Spec, message: &MessageType) -> usize {
+    let end = |fields: &[Field]| {
+        let ends = fields.iter().map(|field| field.offset.saturating_add(field.width));
+        ends.max().unwrap_or(0)
+    };
+    let records = spec
+        .structures
+        .iter()
+        .filter(|structure| structure.message == message.id)
+        .map(|structure| match &structure.shape {
+            // Every field of a record is written, even where two of them overlap.
+            StructureShape::Records { record, .. } => {
+                record.iter().map(|field| field.width).fold(0, usize::saturating_add)
+            }
+            StructureShape::Tlv { .. } => 0,
+        });
+    records.fold(end(&message.fields), usize::saturating_add)
+}
+
 /// Saída do gerador de fuzz para uma especificação.
 pub fn generate_fuzz(spec: &Spec, options: &FuzzOptions) -> Result<Emitted, FuzzError> {
     if !FUZZ_MAX_DEPTH_RANGE.contains(&options.max_depth) {
         return Err(FuzzError::MaxDepth(options.max_depth));
     }
-    let all = layouts(spec);
+    let all = layouts(spec, &RESERVED_SYMBOLS);
     if all.is_empty() {
         return Err(FuzzError::NoMessage);
     }
@@ -196,11 +251,24 @@ pub fn generate_fuzz(spec: &Spec, options: &FuzzOptions) -> Result<Emitted, Fuzz
     if selected.is_empty() {
         return Err(FuzzError::NoMessage);
     }
+    let mut bytes = 0usize;
+    for layout in &selected {
+        bytes = bytes.saturating_add(message_bytes(spec, layout.message));
+        if bytes > MAX_GRAMMAR_BYTES {
+            return Err(FuzzError::TooLong {
+                message: layout.message.id.clone(),
+                bytes,
+            });
+        }
+    }
 
     let mut builder = Builder {
         spec,
         options,
-        grammar: Grammar::default(),
+        grammar: Grammar {
+            rules: Vec::new(),
+            names: all.iter().map(|layout| format!("<{}>", layout.ident)).collect(),
+        },
         rules_kept: 0,
     };
     let mut fixups: BTreeMap<String, Vec<Fixup>> = BTreeMap::new();
@@ -271,7 +339,8 @@ impl<'a> Builder<'a> {
         self.steps(layout, &layout.steps, &mut symbols, &mut fixups);
         self.rules_kept += layout.omitted.len();
         fixups.sort_by_key(|fixup| fixup.order);
-        let symbol = self.grammar.define(&layout.ident, || vec![symbols]);
+        let symbol = format!("<{}>", layout.ident);
+        self.grammar.rules.push((symbol.clone(), vec![symbols]));
         (symbol, fixups)
     }
 
@@ -324,13 +393,13 @@ impl<'a> Builder<'a> {
                 let name = format!("{}_{}", layout.ident, step.name);
                 let symbol = self
                     .grammar
-                    .define(&name, || values.iter().map(|value| literal(value)).collect());
+                    .define_new(&name, || values.iter().map(|value| literal(value)).collect());
                 out.push(symbol);
             }
             (Kind::Number, SemanticClass::Enumeration { values }) => {
                 let name = format!("{}_{}", layout.ident, step.name);
                 let byte = self.grammar.byte();
-                let symbol = self.grammar.define(&name, || {
+                let symbol = self.grammar.define_new(&name, || {
                     let repeats = (ENUMERATION_LITERAL_SHARE / values.len().max(1)).max(1);
                     let mut alternatives = Vec::new();
                     for value in values {
@@ -492,14 +561,14 @@ impl<'a> Builder<'a> {
             StructureShape::Records { count_field, record } => {
                 let width = record.iter().map(|field| field.offset + field.width).max().unwrap_or(0);
                 let name = format!("{}_record", layout.ident);
-                let record_symbol = self.grammar.define(&name, || vec![Vec::new()]);
+                let record_symbol = self.grammar.define_new(&name, || vec![Vec::new()]);
                 let mut symbols = Vec::new();
                 for field in record {
                     self.record_field(field, &mut symbols);
                 }
                 self.replace(&record_symbol, vec![symbols]);
                 let list_name = format!("{}_records", layout.ident);
-                let list = self.grammar.define(&list_name, || {
+                let list = self.grammar.define_new(&list_name, || {
                     (0..=MAX_RECORDS).map(|n| vec![record_symbol.clone(); n]).collect()
                 });
                 out.push(list);
@@ -548,7 +617,7 @@ impl<'a> Builder<'a> {
         }
         let documents = json_documents(body.schema.json_fields());
         let name = format!("{}_body", layout.ident);
-        let symbol = self.grammar.define(&name, || {
+        let symbol = self.grammar.define_new(&name, || {
             documents.iter().map(|document| literal(document.as_bytes())).collect()
         });
         out.push(symbol);
@@ -953,7 +1022,7 @@ fn render_readme(spec: &Spec, options: &FuzzOptions, messages: usize, kept: usiz
         "The specification has no state machine, so there is no `<session>`.".to_owned()
     };
     format!(
-        "# Fuzzing grammar of `{name}`\n\n\
+        "# Fuzzing grammar of {name}\n\n\
          Generated by `zotz emit fuzz`: {messages} message type(s) of direction `{direction}`; {kept} rule(s) of the \
          specification are random values here (echo, timestamp, session id and bytes the specification does not \
          describe).\n\n\
@@ -981,7 +1050,7 @@ fn render_readme(spec: &Spec, options: &FuzzOptions, messages: usize, kept: usiz
          - **Counters.** A counter fixup is the value the harness keeps per session.\n\
          - **Depth.** Nested blocks are unrolled by path, down to {depth} level(s).\n\
          - **Bodies.** A JSON body is one of at most {MAX_JSON_DOCUMENTS} documents built from its schema.\n",
-        name = spec.protocol.name,
+        name = code_span(&spec.protocol.name),
         depth = options.max_depth,
     )
 }

@@ -9,6 +9,8 @@ use zotz_spec::{
     SizeSpan, Spec, StringEncoding, Structure,
 };
 
+use crate::text::code_span;
+
 /// O que um gerador de texto entrega: arquivos e quantas partes da especificação ficaram só como documentação.
 #[derive(Debug)]
 pub struct Emitted {
@@ -200,9 +202,10 @@ pub(crate) fn classify(field: &Field, textual: bool, sensitive: Option<Sensitive
     }
 }
 
-/// Os layouts de todos os tipos da especificação, na ordem dela.
-pub(crate) fn layouts(spec: &Spec) -> Vec<Layout<'_>> {
-    let mut used = HashSet::new();
+/// The layouts of every type of the specification, in its order. `reserved` are the names the output uses for itself: a
+/// type with one of them gets another identifier.
+pub(crate) fn layouts<'a>(spec: &'a Spec, reserved: &[&str]) -> Vec<Layout<'a>> {
+    let mut used: HashSet<String> = reserved.iter().map(|name| (*name).to_owned()).collect();
     spec.messages
         .iter()
         .map(|message| build(spec, message, unique(snake(&message.id), &mut used)))
@@ -375,7 +378,7 @@ pub(crate) fn describe(spec: &Spec, layout: &Layout<'_>, step: &FieldStep<'_>) -
                 _ => None,
             };
             Some(match source {
-                Some(name) => format!("echo of the request field `{name}`"),
+                Some(name) => format!("echo of the request field {}", code_span(name)),
                 None => "echo of a request field".to_owned(),
             })
         }

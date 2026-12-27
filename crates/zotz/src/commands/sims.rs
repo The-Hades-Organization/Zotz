@@ -554,12 +554,19 @@ fn config(paths: &Paths, command: &ConfigCommand) -> Result<(), CliError> {
             run::arguments(version, &config, &common, &[]).map_err(error)?;
             let description = args.run.description.as_deref().unwrap_or_default();
             let saved = configs::save(paths, &args.name, description, &version.id(), &config).map_err(error)?;
+            let changes = configs::summary(&config, version, &common);
+            if args.run.json {
+                return print_json(&serde_json::json!({ "config": saved, "changes": changes }));
+            }
             println!("saved {} ({})", saved.name, saved.version);
-            print_changes(&configs::summary(&config, version, &common));
+            print_changes(&changes);
             Ok(())
         }
         ConfigCommand::Delete(args) => {
             configs::delete(paths, &args.name).map_err(error)?;
+            if args.json {
+                return print_json(&serde_json::json!({ "deleted": args.name }));
+            }
             println!("deleted {}", args.name);
             Ok(())
         }

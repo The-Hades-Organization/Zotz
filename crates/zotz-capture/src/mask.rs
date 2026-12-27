@@ -251,13 +251,19 @@ fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack.windows(needle.len()).position(|window| window == needle)
 }
 
-/// Junta trechos sobrepostos de regras diferentes: o que começa antes vence; no mesmo início, o mais longo.
+/// Joins overlapping spans of different rules: the one that starts first wins, then the longest. What the other one has
+/// past that end stays as a span of its own.
 fn merge(mut spans: Vec<Span>) -> Vec<Span> {
     spans.sort_by_key(|span| (span.start, std::cmp::Reverse(span.end)));
     let mut kept: Vec<Span> = Vec::with_capacity(spans.len());
     for span in spans {
         match kept.last() {
-            Some(last) if span.start < last.end => {}
+            Some(last) if span.start < last.end => {
+                let start = last.end;
+                if span.end > start {
+                    kept.push(Span { start, ..span });
+                }
+            }
             _ => kept.push(span),
         }
     }
