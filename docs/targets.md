@@ -7,7 +7,7 @@ Zotz is validated against **reference simulators**: programs that already imitat
 - **Nothing about a test target enters the repository.** Binaries, captures, specifications inferred from them and their results stay in a local directory ignored by git (`/targets/` and `/captures/` are in `.gitignore`).
 - **No names.** Code, documentation, commits, issues and examples never name the company, product or proprietary protocol behind a target. Targets are referred to by a neutral local id (`target-01`, ...).
 - **Identity.** A generated simulator never uses the serial or MAC of a real device in production.
-- **Production equipment** is captured passively and only with authorisation from whoever operates it. `relay` and active modes are for bench or staging equipment.
+- **Production equipment** is captured passively and only with authorisation from whoever operates it. `relay`, `diff`, `accept` and active modes are for bench or staging equipment.
 
 The repository keeps only the code and a corpus of **public** protocols (DNS, MQTT, Modbus/TCP) for automated tests; see [`corpus/`](../corpus/README.md).
 

@@ -4,7 +4,61 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
-## [0.5.1] - 2026-12-24
+## [0.6.0] - 2026-12-27
+
+This version only stabilises. The specification file, the command line and the hooks are stable from now on: [docs/stability.md](https://github.com/The-Hades-Organization/Zotz/blob/v0.6.0/docs/stability.md) says what that covers and how it can change.
+
+If you are on 0.5.1 or older, first follow the Security section of [0.5.2](https://github.com/The-Hades-Organization/Zotz/releases/tag/v0.5.2): it says which generated crates to make again and which shared files to look at.
+
+Specifications, hooks and generated crates of 0.5 keep working, and nothing has to be converted. A simulator you already generated gets the fixes below only when you build it again with the 0.6.0 crates; if its `Cargo.toml` names a tag, change it to `v0.6.0`. Check these three points:
+
+- A script that skipped the first line of `mask --json` or `export --json` has to stop doing that: the output is now only the JSON.
+- A simulator with several channels that used to start with some of them missing now stops with an error. Give each channel its own port with `--listen <channel>=<address>`. TCP channels can still share exactly the same address.
+- `--camazotz-path`, `--camazotz-git` and `--camazotz-rev` print a warning. Use `--zotz-path`, `--zotz-git` and `--zotz-rev`.
+
+### Added
+
+- [docs/stability.md](https://github.com/The-Hades-Organization/Zotz/blob/v0.6.0/docs/stability.md), and tests that compare the commands, the options and the hook API with what is promised there.
+- Specifications of earlier schema versions are read and upgraded in memory. There is still only version 1; files written by 0.5.1 are kept in the tests. The error for a newer version says that the file comes from a newer Zotz.
+- `corpus/scripts/measure.py` measures the fidelity of a `zotz` binary on the whole corpus and writes the table of [docs/fidelity.md](https://github.com/The-Hades-Organization/Zotz/blob/v0.6.0/docs/fidelity.md#measured-on-the-corpus). The results of each version are kept in `docs/fidelity/`, and CI fails when a figure is not the recorded one.
+- [docs/sanitizing.md](https://github.com/The-Hades-Organization/Zotz/blob/v0.6.0/docs/sanitizing.md#check-the-file-before-you-share-it) says what masking does not find, and that the file has to be checked before it is shared.
+- [docs/cli.md](https://github.com/The-Hades-Organization/Zotz/blob/v0.6.0/docs/cli.md) lists every exit code and the top-level keys of the `--json` outputs.
+
+### Changed
+
+- The old option names `--camazotz-path`, `--camazotz-git` and `--camazotz-rev` still work and now print a warning with the new name.
+- Active learning, mutated resend, serial, CAN, USB and eBPF moved to after 1.0 in the [roadmap](https://github.com/The-Hades-Organization/Zotz/blob/v0.6.0/docs/roadmap.md#after-10).
+
+### Fixed
+
+- A simulator with several channels whose ports would collide (overlapping ranges with `--instances`, or `0.0.0.0` and a specific address on the same port) stops with a usage error that names both channels, instead of starting with some of them missing.
+- A TCP and a UDP channel can listen on the same address and port.
+- `zotz sims run` refuses the conflict between a fleet on every interface and one on a specific address.
+- `mask --json` and `export --json` print only the JSON document on the standard output. The sentence that came before it goes to the standard error.
+- `zotz sims config save --json` and `zotz sims config delete --json` print JSON. They printed text.
+- `mask` says what is wrong with a specification it cannot read, such as a newer schema version.
+- `mask` and `export --sanitize` read the pair inside the value of another key (`httpAuth: user: bob`).
+- Message types whose id is a name the output uses for itself (`message`, `byte`), that differ only in case or punctuation (`a`, `A`), or that have the name of a part of another type (`ask` and `ask_body`) get different names in the output of `emit fuzz`, `emit nom` and `emit simulator`. Before, depending on the output, the generated crate did not compile or the grammar kept only one of them.
+
+## [0.5.2] - 2026-12-27
+
+Security release. The commands, the specification format and the hooks are the same as in 0.5.1.
+
+### Security
+
+- Text in a crafted specification could end up as Rust code in the crates written by `emit simulator` and `emit nom`. The code ran with the generated program or its tests. All versions up to 0.5.1 are affected. If you generated a crate from a specification you did not make, generate it again with 0.5.2, and look at the old one before running it.
+- The same kind of text could change the configuration of a Mermaid diagram (`emit diagram` and the report), add HTML to the page the Kaitai compiler makes from the `.ksy`, and put links and remote images in the report.
+- `mask` and `export --sanitize` left credentials, tokens and serials in clear when they were the text of an XML element (`<Password>`, `<ns:Token>`) or had a camel case key (`authToken`). If you shared a capture or recording of a protocol that uses either, look for them in the shared file and change what leaked.
+- A specification with very long fields made `emit fuzz` run out of memory.
+- A client that opened more connections than the simulator had file descriptors for ended the simulator, for every other client too. It now goes on, and accepts again when connections close. This also covers fleets and generated simulators: build yours again with the crates of 0.5.2.
+- A UDP simulator ended when a reply could not be sent. It now logs the error and goes on with the other clients.
+
+### Fixed
+
+- Message type ids, field names, state ids and JSON paths with line breaks, quotes or backticks are written correctly by every `emit` output, the report and the diagrams.
+- `emit fuzz` refuses message types that take more than 4 MiB together, instead of running out of memory.
+
+## [0.5.1] - 2026-12-27
 
 Zotz can now be installed without compiling. The commands, the specification format and the hooks are the same as in 0.5.0.
 

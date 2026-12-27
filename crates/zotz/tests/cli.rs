@@ -64,7 +64,11 @@ struct RunningSimulator {
 
 impl RunningSimulator {
     fn start(spec: &Path, recording: &Path, log: &Path) -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_zotz"))
+        Self::spawn(Command::new(env!("CARGO_BIN_EXE_zotz")), spec, recording, log)
+    }
+
+    fn spawn(mut command: Command, spec: &Path, recording: &Path, log: &Path) -> Self {
+        let mut child = command
             .args(["simulate", "--spec", as_str(spec), "--recording", as_str(recording)])
             .args(["--listen", "127.0.0.1:0", "--log", as_str(log)])
             .stderr(Stdio::piped())
@@ -98,6 +102,41 @@ impl Drop for RunningSimulator {
         self.child.kill().expect("stop the simulator");
         self.child.wait().expect("reap the simulator");
     }
+}
+
+/// More connections than the process has file descriptors for: accepting fails until some of them close.
+#[cfg(unix)]
+#[test]
+fn a_server_without_free_descriptors_answers_again_when_there_are_some() {
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+    use std::time::Instant;
+
+    let dir = workdir("descriptors");
+    let spec = infer("modbus", &dir);
+    let log = dir.join("session.jsonl");
+    let _ = std::fs::remove_file(&log);
+    let mut limited = Command::new("sh");
+    limited.args(["-c", "ulimit -n 40 && exec \"$0\" \"$@\"", env!("CARGO_BIN_EXE_zotz")]);
+    let simulator = RunningSimulator::spawn(limited, &spec, &corpus("modbus"), &log);
+
+    let idle: Vec<TcpStream> = (0..100)
+        .map(|_| TcpStream::connect(&simulator.address).expect("the system queues the connection"))
+        .collect();
+    let started = Instant::now();
+    while !std::fs::read_to_string(&log).is_ok_and(|text| text.contains("accept failed")) {
+        assert!(started.elapsed() < ANNOUNCE_TIMEOUT, "accepting never failed");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    drop(idle);
+
+    let mut client = TcpStream::connect(&simulator.address).expect("the server still listens");
+    client.set_read_timeout(Some(ANNOUNCE_TIMEOUT)).unwrap();
+    let request = [0x00, 0x63, 0x00, 0x00, 0x00, 0x06, 0x03, 0x04, 0x00, 0x85, 0x00, 0x07];
+    client.write_all(&request).unwrap();
+    let mut response = [0u8; 23];
+    client.read_exact(&mut response).expect("the server still answers");
+    assert_eq!(response[..2], request[..2]);
 }
 
 #[test]

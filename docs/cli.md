@@ -93,4 +93,27 @@ zotz infer capture.pcap --decrypt-plugin ./cipher.py --decrypt-plugin-arg=--key 
 
 `--tls-keylog` and `--decrypt-plugin` (with `--decrypt-plugin-arg`, repeatable, and `--decrypt-plugin-timeout-ms`) work on every command that reads a capture or recording; they conflict with each other, and a manifest channel can carry them as `tls_keylog` and `decrypt_plugin`. The plugin protocol is in [docs/v0.3.0/decrypt.md](v0.3.0/decrypt.md#cipher-plugins). `--filter` takes `ip=<address>`, `port=<port>` or `transport=tcp|udp` and can be repeated. `--manifest` (with `--channel` when the manifest has several) supplies the device role, port and transport; without it, use `--role server|client`. `accept` reads a script in JSON lines (`{"request": "<hex>", "expect": {"response": "<hex>"}}`). With `compare`, the key log or plugin applies to both captures, so it has to cover both. `infer --label` does not combine with decryption.
 
-Exit codes: `0` success; `1` failure (unreadable or invalid input, network, output file); `2` invalid usage; `3` the command ran but the result did not pass (an `accept` session that did not complete, or a result below `--min-percent`); `4` nothing to do: `fidelity` measured nothing (no exchange or level applied), or `infer` found no request type in a capture with messages on both sides (the specification is still written).
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | Success |
+| `1` | Failure: unreadable or invalid input, network, output file |
+| `2` | Invalid usage |
+| `3` | The command ran and the result did not pass: an `accept` session that did not complete, a result below `--min-percent`, `compare --fail-on-change` with a change of the chosen kind, `fidelity --fail-on-regression` with a regression |
+| `4` | Nothing to work on: `fidelity` measured nothing (no exchange or level applied), `compare` got a capture without messages in both directions or in which it found no request type, or `infer` found no request type in a capture with messages on both sides (the specification is still written) |
+
+## JSON output
+
+With `--json` the standard output is one JSON document. Messages for people go to the standard error. These keys and the ones inside them are [stable](stability.md). The table has the top level; run the command to see the rest:
+
+| Command | Keys at the top level |
+|---|---|
+| `diff` | `total`, `equivalent`, `equivalent_percent`, `divergences`, `by_field`, `warnings`, `state_divergences` (only when there is one) |
+| `coverage` | `total`, `explained`, `explained_percent`, `by_type`, `unexplained` |
+| `accept` | `steps`, `passed`, `passed_percent`, `completed`, `first_failure`, `failures`, `warnings` |
+| `fidelity` | `mode`, `exchanges`, `unpaired`, `unclassified`, `total`, `by_type`; when they apply: `state_deviations`, `fallbacks`, `rhythm`, `request_keyed`, `divergences`, `warnings`, `notes`, `comparison` |
+| `compare` | `format`, `version`, `old`, `new`, `summary`, `changes` |
+| `mask`, `export` | `total`, `masked` (one key per kind of value, with `occurrences` and `distinct`) |
+
+`zotz sims` also has `--json`, but its keys can still change.

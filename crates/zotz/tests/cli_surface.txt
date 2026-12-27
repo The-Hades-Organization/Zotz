@@ -1,0 +1,351 @@
+zotz
+zotz infer
+zotz infer --filter
+zotz infer --manifest
+zotz infer --channel
+zotz infer --role
+zotz infer --udp-idle-ms
+zotz infer --tls-keylog
+zotz infer --decrypt-plugin
+zotz infer --decrypt-plugin-arg
+zotz infer --decrypt-plugin-timeout-ms
+zotz infer --name
+zotz infer --states-k
+zotz infer --label
+zotz infer --overrides
+zotz infer --segmenter
+zotz infer -o, --output
+zotz relay
+zotz relay --listen
+zotz relay --upstream
+zotz relay --role
+zotz relay --transport
+zotz relay --manifest
+zotz relay --channel
+zotz relay --udp-idle-ms
+zotz relay --max-sessions
+zotz relay -o, --output
+zotz relay --control
+zotz mark
+zotz mark --end
+zotz mark -o, --output
+zotz mark --control
+zotz simulate
+zotz simulate --spec
+zotz simulate --recording
+zotz simulate --listen
+zotz simulate --connect
+zotz simulate --log
+zotz simulate --state-policy
+zotz simulate --timing
+zotz simulate --seed
+zotz simulate --events
+zotz simulate --state-dir
+zotz simulate --password-file
+zotz simulate --serial
+zotz simulate --mac
+zotz simulate --identity-file
+zotz simulate --identity-seed
+zotz simulate --allow-captured-identity
+zotz simulate --instances
+zotz simulate --udp-retransmit-ms
+zotz simulate --loose-match
+zotz simulate --log-detail
+zotz simulate --stats
+zotz simulate --no-reconnect
+zotz simulate --filter
+zotz simulate --manifest
+zotz simulate --channel
+zotz simulate --role
+zotz simulate --udp-idle-ms
+zotz simulate --tls-keylog
+zotz simulate --decrypt-plugin
+zotz simulate --decrypt-plugin-arg
+zotz simulate --decrypt-plugin-timeout-ms
+zotz diff
+zotz diff --spec
+zotz diff --a
+zotz diff --b
+zotz diff --listen-a
+zotz diff --listen-b
+zotz diff --allow-active
+zotz diff --accept-timeout-ms
+zotz diff --requests
+zotz diff --filter
+zotz diff --manifest
+zotz diff --channel
+zotz diff --role
+zotz diff --udp-idle-ms
+zotz diff --tls-keylog
+zotz diff --decrypt-plugin
+zotz diff --decrypt-plugin-arg
+zotz diff --decrypt-plugin-timeout-ms
+zotz diff --json
+zotz diff --min-percent
+zotz diff --response-timeout-ms
+zotz coverage
+zotz coverage --spec
+zotz coverage --filter
+zotz coverage --manifest
+zotz coverage --channel
+zotz coverage --role
+zotz coverage --udp-idle-ms
+zotz coverage --tls-keylog
+zotz coverage --decrypt-plugin
+zotz coverage --decrypt-plugin-arg
+zotz coverage --decrypt-plugin-timeout-ms
+zotz coverage --json
+zotz coverage --min-percent
+zotz coverage --response-timeout-ms
+zotz accept
+zotz accept --spec
+zotz accept --script
+zotz accept --target
+zotz accept --capture
+zotz accept --filter
+zotz accept --manifest
+zotz accept --channel
+zotz accept --role
+zotz accept --udp-idle-ms
+zotz accept --tls-keylog
+zotz accept --decrypt-plugin
+zotz accept --decrypt-plugin-arg
+zotz accept --decrypt-plugin-timeout-ms
+zotz accept --json
+zotz accept --min-percent
+zotz accept --response-timeout-ms
+zotz fidelity
+zotz fidelity --spec
+zotz fidelity --a
+zotz fidelity --b
+zotz fidelity --listen-a
+zotz fidelity --listen-b
+zotz fidelity --allow-active
+zotz fidelity --accept-timeout-ms
+zotz fidelity --baseline
+zotz fidelity --fail-on-regression
+zotz fidelity --timing-tolerance
+zotz fidelity --seed
+zotz fidelity --shuffle
+zotz fidelity --filter
+zotz fidelity --manifest
+zotz fidelity --channel
+zotz fidelity --role
+zotz fidelity --udp-idle-ms
+zotz fidelity --tls-keylog
+zotz fidelity --decrypt-plugin
+zotz fidelity --decrypt-plugin-arg
+zotz fidelity --decrypt-plugin-timeout-ms
+zotz fidelity --json
+zotz fidelity --min-percent
+zotz fidelity --response-timeout-ms
+zotz compare
+zotz compare --old
+zotz compare --new
+zotz compare --filter
+zotz compare --manifest
+zotz compare --channel
+zotz compare --role
+zotz compare --udp-idle-ms
+zotz compare --tls-keylog
+zotz compare --decrypt-plugin
+zotz compare --decrypt-plugin-arg
+zotz compare --decrypt-plugin-timeout-ms
+zotz compare --json
+zotz compare --fail-on-change
+zotz compare -o, --output
+zotz emit
+zotz emit report
+zotz emit report --spec
+zotz emit report --capture
+zotz emit report --filter
+zotz emit report --manifest
+zotz emit report --channel
+zotz emit report --role
+zotz emit report --udp-idle-ms
+zotz emit report --tls-keylog
+zotz emit report --decrypt-plugin
+zotz emit report --decrypt-plugin-arg
+zotz emit report --decrypt-plugin-timeout-ms
+zotz emit report -o, --output
+zotz emit diagram
+zotz emit diagram --spec
+zotz emit diagram --format
+zotz emit diagram -o, --output
+zotz emit simulator
+zotz emit simulator --spec
+zotz emit simulator --recording
+zotz emit simulator -o, --output
+zotz emit simulator --name
+zotz emit simulator --zotz-path
+zotz emit simulator --zotz-git
+zotz emit simulator --zotz-rev
+zotz emit simulator --build
+zotz emit simulator --release
+zotz emit simulator --filter
+zotz emit simulator --manifest
+zotz emit simulator --channel
+zotz emit simulator --role
+zotz emit simulator --udp-idle-ms
+zotz emit simulator --tls-keylog
+zotz emit simulator --decrypt-plugin
+zotz emit simulator --decrypt-plugin-arg
+zotz emit simulator --decrypt-plugin-timeout-ms
+zotz emit dissector
+zotz emit dissector --spec
+zotz emit dissector --format
+zotz emit dissector --name
+zotz emit dissector --port
+zotz emit dissector --heuristic
+zotz emit dissector --capture
+zotz emit dissector --filter
+zotz emit dissector --manifest
+zotz emit dissector --channel
+zotz emit dissector --role
+zotz emit dissector --udp-idle-ms
+zotz emit dissector --tls-keylog
+zotz emit dissector --decrypt-plugin
+zotz emit dissector --decrypt-plugin-arg
+zotz emit dissector --decrypt-plugin-timeout-ms
+zotz emit dissector -o, --output
+zotz emit fuzz
+zotz emit fuzz --spec
+zotz emit fuzz -o, --output
+zotz emit fuzz --direction
+zotz emit fuzz --max-depth
+zotz emit kaitai
+zotz emit kaitai --spec
+zotz emit kaitai --name
+zotz emit kaitai -o, --output
+zotz emit nom
+zotz emit nom --spec
+zotz emit nom -o, --output
+zotz emit nom --name
+zotz emit nom --capture
+zotz emit nom --filter
+zotz emit nom --manifest
+zotz emit nom --channel
+zotz emit nom --role
+zotz emit nom --udp-idle-ms
+zotz emit nom --tls-keylog
+zotz emit nom --decrypt-plugin
+zotz emit nom --decrypt-plugin-arg
+zotz emit nom --decrypt-plugin-timeout-ms
+zotz view
+zotz view --spec
+zotz view --filter
+zotz view --manifest
+zotz view --channel
+zotz view --role
+zotz view --udp-idle-ms
+zotz view --tls-keylog
+zotz view --decrypt-plugin
+zotz view --decrypt-plugin-arg
+zotz view --decrypt-plugin-timeout-ms
+zotz view --plain
+zotz view --type
+zotz view --message
+zotz view --samples
+zotz view --color
+zotz review
+zotz review --spec
+zotz review --filter
+zotz review --manifest
+zotz review --channel
+zotz review --role
+zotz review --udp-idle-ms
+zotz review --tls-keylog
+zotz review --decrypt-plugin
+zotz review --decrypt-plugin-arg
+zotz review --decrypt-plugin-timeout-ms
+zotz review -o, --output
+zotz mask
+zotz mask -o, --output
+zotz mask --mask-file
+zotz mask --spec
+zotz mask --seed
+zotz mask --json
+zotz state
+zotz state show
+zotz state show --state-dir
+zotz state show --device
+zotz state reset
+zotz state reset --state-dir
+zotz state reset --device
+zotz export
+zotz export --sanitize
+zotz export -o, --output
+zotz export --mask-file
+zotz export --spec
+zotz export --seed
+zotz export --json
+zotz sims
+zotz sims --root
+zotz sims list
+zotz sims list --json
+zotz sims list --root
+zotz sims options
+zotz sims options --json
+zotz sims options --root
+zotz sims build
+zotz sims build --jobs
+zotz sims build --root
+zotz sims build --delete
+zotz sims plan
+zotz sims plan --config
+zotz sims plan --root
+zotz sims plan --instances
+zotz sims plan --listen
+zotz sims plan --separate-ports
+zotz sims plan --set
+zotz sims plan --env
+zotz sims plan --save
+zotz sims plan --description
+zotz sims plan --json
+zotz sims run
+zotz sims run --config
+zotz sims run --root
+zotz sims run --instances
+zotz sims run --listen
+zotz sims run --separate-ports
+zotz sims run --set
+zotz sims run --env
+zotz sims run --save
+zotz sims run --description
+zotz sims run --json
+zotz sims ps
+zotz sims ps --json
+zotz sims ps --root
+zotz sims stop
+zotz sims stop --all
+zotz sims stop --root
+zotz sims logs
+zotz sims logs --lines
+zotz sims logs --root
+zotz sims logs --session
+zotz sims clean
+zotz sims clean --root
+zotz sims config
+zotz sims config --root
+zotz sims config list
+zotz sims config list --json
+zotz sims config list --root
+zotz sims config show
+zotz sims config show --json
+zotz sims config show --root
+zotz sims config save
+zotz sims config save --config
+zotz sims config save --root
+zotz sims config save --instances
+zotz sims config save --listen
+zotz sims config save --separate-ports
+zotz sims config save --set
+zotz sims config save --env
+zotz sims config save --save
+zotz sims config save --description
+zotz sims config save --json
+zotz sims config delete
+zotz sims config delete --json
+zotz sims config delete --root
+zotz sims mcp
+zotz sims mcp --root

@@ -12,6 +12,29 @@ pub struct Segment {
     pub count: u32,
 }
 
+impl Segment {
+    /// The first address both segments would open. `0.0.0.0` meets any IPv4 address; `::` meets every address, because
+    /// a socket on it takes IPv4 too unless the system is set otherwise. Port 0 (the system picks) meets nothing.
+    pub fn first_common(&self, other: &Self) -> Option<SocketAddr> {
+        if self.first_port == 0 || other.first_port == 0 {
+            return None;
+        }
+        // `::ffff:127.0.0.1` is 127.0.0.1.
+        let (mine, theirs) = (self.ip.to_canonical(), other.ip.to_canonical());
+        let covers = |a: IpAddr, b: IpAddr| a == b || (a.is_unspecified() && (a.is_ipv6() || b.is_ipv4()));
+        let ip = if covers(mine, theirs) {
+            theirs
+        } else if covers(theirs, mine) {
+            mine
+        } else {
+            return None;
+        };
+        let port = self.first_port.max(other.first_port);
+        let reaches = |segment: &Self| u32::from(port - segment.first_port) < segment.count;
+        (reaches(self) && reaches(other)).then(|| SocketAddr::new(ip, port))
+    }
+}
+
 /// Por que a frota não cabe a partir do endereço base.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AddressError {
@@ -151,6 +174,45 @@ mod tests {
         let addresses = instance_addresses(address("127.0.0.1:0"), 70_000).unwrap();
         assert_eq!(addresses.len(), 70_000);
         assert!(addresses.iter().all(|address| *address == self::address("127.0.0.1:0")));
+    }
+
+    #[test]
+    fn given_two_segments_when_they_meet_then_the_first_common_address_is_found() {
+        let segment = |base: &str, count| segments(address(base), count).unwrap()[0];
+        let common = |a: &Segment, b: &Segment| {
+            assert_eq!(a.first_common(b), b.first_common(a), "the order does not matter");
+            a.first_common(b).map(|address| address.to_string())
+        };
+        let fleet = segment("127.0.0.1:20000", 100);
+        assert_eq!(
+            common(&fleet, &segment("127.0.0.1:20099", 5)).as_deref(),
+            Some("127.0.0.1:20099")
+        );
+        assert_eq!(common(&fleet, &segment("127.0.0.1:20100", 5)), None);
+        assert_eq!(common(&fleet, &segment("127.0.0.2:20000", 5)), None);
+        assert_eq!(
+            common(&fleet, &segment("0.0.0.0:19999", 5)).as_deref(),
+            Some("127.0.0.1:20000")
+        );
+        for (every_interface, address) in [
+            ("[::]:20000", "127.0.0.1:20000"),
+            ("[::ffff:127.0.0.1]:20000", "127.0.0.1:20000"),
+        ] {
+            assert_eq!(common(&fleet, &segment(every_interface, 5)).as_deref(), Some(address));
+        }
+        assert_eq!(common(&fleet, &segment("[::1]:20000", 5)), None);
+        assert_eq!(common(&segment("0.0.0.0:20000", 5), &segment("[::1]:20000", 5)), None);
+        assert_eq!(
+            common(&segment("0.0.0.0:20000", 5), &segment("[::]:20000", 5)).as_deref(),
+            Some("0.0.0.0:20000")
+        );
+        // The fleet of the second one continues on 127.0.0.2.
+        let next_ip = segments(address("127.0.0.1:65535"), 2).unwrap();
+        assert_eq!(
+            common(&next_ip[1], &segment("127.0.0.2:65530", 6)).as_deref(),
+            Some("127.0.0.2:65535")
+        );
+        assert_eq!(common(&fleet, &segment("127.0.0.1:0", 5)), None);
     }
 
     #[test]

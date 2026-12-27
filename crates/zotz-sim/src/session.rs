@@ -214,6 +214,31 @@ pub struct Simulator {
     hooks: Arc<dyn Hooks>,
 }
 
+/// Pause after a failed accept or receive. The cause (no free file descriptor) takes a while to go away, and trying
+/// again at once would use a whole processor.
+const RETRY_AFTER_ERROR: Duration = Duration::from_millis(100);
+
+/// The next connection of `listener`. A failed accept does not end the server: `on_error` hears of the first one of a
+/// row, and the listener is tried again after a pause. The error returned is the one of `on_error`.
+pub(crate) async fn next_connection(
+    listener: &TcpListener,
+    on_error: impl Fn(&io::Error) -> io::Result<()>,
+) -> io::Result<TcpStream> {
+    let mut failing = false;
+    loop {
+        match listener.accept().await {
+            Ok((stream, _peer)) => return Ok(stream),
+            Err(err) => {
+                if !failing {
+                    on_error(&err)?;
+                }
+                failing = true;
+                sleep(RETRY_AFTER_ERROR).await;
+            }
+        }
+    }
+}
+
 impl Simulator {
     pub fn new(plan: Plan, log: SessionLog, options: Options) -> Self {
         Self {
@@ -288,8 +313,8 @@ impl Simulator {
         loop {
             tokio::select! {
                 () = &mut shutdown => break,
-                accepted = listener.accept() => {
-                    let (stream, _peer) = accepted?;
+                accepted = next_connection(&listener, |err| self.log.error(0, &format!("accept failed: {err}"))) => {
+                    let stream = accepted?;
                     next_session += 1;
                     let simulator = self.clone();
                     let session = next_session;
@@ -505,7 +530,7 @@ impl Simulator {
             for mut unprompted in self.plan.due_initiatives(&mut peer.state, Instant::now().into_std()) {
                 if self.shape_spontaneous(session, &peer.state, &mut unprompted.response)? {
                     self.log.sent_unprompted(session, &unprompted)?;
-                    self.send_datagram(socket, Some(addr), &unprompted.response).await?;
+                    self.send_to_peer(socket, addr, session, &unprompted.response).await?;
                 }
             }
             for mut spontaneous in peer
@@ -514,7 +539,7 @@ impl Simulator {
             {
                 if self.shape_spontaneous(session, &peer.state, &mut spontaneous.response)? {
                     self.log.sent_spontaneous(session, &spontaneous)?;
-                    self.send_datagram(socket, Some(addr), &spontaneous.response).await?;
+                    self.send_to_peer(socket, addr, session, &spontaneous.response).await?;
                 }
             }
         }
@@ -542,7 +567,14 @@ impl Simulator {
                 .min();
             let (length, peer_addr) = tokio::select! {
                 () = &mut shutdown => return Ok(()),
-                received = socket.recv_from(&mut buffer) => received?,
+                received = socket.recv_from(&mut buffer) => match received {
+                    Ok(received) => received,
+                    Err(err) => {
+                        self.log.error(0, &format!("receive failed: {err}"))?;
+                        sleep(RETRY_AFTER_ERROR).await;
+                        continue;
+                    }
+                },
                 () = sleep_until(wake.unwrap_or_else(Instant::now)), if wake.is_some() => continue,
             };
             let now = Instant::now();
@@ -590,14 +622,14 @@ impl Simulator {
             {
                 let response = last.response.clone();
                 self.log.retransmission(session, datagram, &response)?;
-                self.send_datagram(socket, Some(peer_addr), &response).await?;
+                self.send_to_peer(socket, peer_addr, session, &response).await?;
                 continue;
             }
             if let Some(Answer { response, delay }) = self.answer(session, &mut peer.state, datagram)?.answer {
                 // O servidor UDP atende os peers em série: a espera do tempo de resposta atrasa os demais.
                 sleep(delay.unwrap_or_else(|| peer.runtime.response_delay(&self.plan, &response))).await;
                 self.log.sent(session, &response)?;
-                self.send_datagram(socket, Some(peer_addr), &response).await?;
+                self.send_to_peer(socket, peer_addr, session, &response).await?;
                 peer.last_exchange = Some(LastExchange {
                     request: datagram.to_vec(),
                     at: now,
@@ -1150,6 +1182,21 @@ impl Simulator {
         })
         .await
         .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "write timed out"))??;
+        Ok(())
+    }
+
+    /// The server side of a UDP send: a datagram that cannot be sent is lost and logged, and the server goes on with
+    /// the other peers.
+    async fn send_to_peer(
+        &self,
+        socket: &UdpSocket,
+        peer: SocketAddr,
+        session: u64,
+        response: &Response,
+    ) -> Result<(), SimError> {
+        if let Err(err) = self.send_datagram(socket, Some(peer), response).await {
+            self.log.error(session, &format!("send to {peer} failed: {err}"))?;
+        }
         Ok(())
     }
 

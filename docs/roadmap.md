@@ -1,6 +1,6 @@
 # Roadmap
 
-Features by version. v0.1.0 delivers fidelity N0–N1, v0.2.0 delivers N2–N4, v0.2.1 fixes the choice of the recorded response, v0.3.0 widens coverage offline (from captures and recordings), v0.3.1 closes limits of v0.3.0 and frames two more kinds of stream, v0.3.2 fixes pairing, chunked bodies, password proofs and gaps of `compare`, v0.3.3 fixes the typing of text protocols, pairing across connections and the choice among recorded replies, v0.4.0 turns the simulator into a crate and a ready executable with every option of `simulate`, v0.5.0 adds the simulator manager and makes large fleets lighter, v0.6.0 adds the active modes and other buses. See [fidelity.md](fidelity.md) for the levels.
+Features by version. v0.1.0 delivers fidelity N0–N1, v0.2.0 delivers N2–N4, v0.2.1 fixes the choice of the recorded response, v0.3.0 widens coverage offline (from captures and recordings), v0.3.1 closes limits of v0.3.0 and frames two more kinds of stream, v0.3.2 fixes pairing, chunked bodies, password proofs and gaps of `compare`, v0.3.3 fixes the typing of text protocols, pairing across connections and the choice among recorded replies, v0.4.0 turns the simulator into a crate and a ready executable with every option of `simulate`, v0.5.0 adds the simulator manager and makes large fleets lighter, v0.6.0 fixes the surfaces that stay stable. Active modes and other buses come after 1.0. See [fidelity.md](fidelity.md) for the levels.
 
 ## v0.1.0: validated replay (N0–N1)
 
@@ -156,7 +156,18 @@ Still offline. The project is renamed from Camazotz to Zotz.
 | Hooks | `answer_unknown`, delayed replies, device streams and connection upgrades ([hooks.md](hooks.md)) |
 | Output | `emit simulator` requires the source of the Zotz crates, which are not on crates.io |
 
-## v0.6.0: active modes and other buses
+## v0.6.0: stable surfaces, delivered 2026-12-27
+
+No new kind of analysis. The surfaces other people build on stop moving.
+
+| Area | Change |
+|---|---|
+| Stability | What is stable in the specification file, the command line and the hooks, and how it can change ([stability.md](stability.md)) |
+| Specification | Files of earlier schema versions are read |
+| Simulator | Channels whose ports collide are refused before any port is opened |
+| Validation | Fidelity on the corpus recorded per version and checked in CI ([fidelity.md](fidelity.md#measured-on-the-corpus)) |
+
+## After 1.0
 
 | Area | Feature |
 |---|---|

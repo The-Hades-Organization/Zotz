@@ -258,3 +258,48 @@ fn given_a_spec_with_second_level_tlv_keys_when_emitting_then_stderr_counts_them
         "{line}"
     );
 }
+
+/// The same specification with `suffix` added to the protocol name, to every message type id and to every field name.
+fn rename_with(spec: &Path, suffix: &str) {
+    fn walk(value: &mut Value, names: &[String], suffix: &str) {
+        match value {
+            Value::String(text) if names.contains(text) => text.push_str(suffix),
+            Value::Array(items) => items.iter_mut().for_each(|item| walk(item, names, suffix)),
+            Value::Object(entries) => entries.values_mut().for_each(|item| walk(item, names, suffix)),
+            _ => {}
+        }
+    }
+    let mut document: Value =
+        serde_json::from_str(&std::fs::read_to_string(spec).expect("read the spec")).expect("JSON");
+    let text = |value: &Value| value.as_str().expect("a name").to_owned();
+    let mut names = vec![text(&document["protocol"]["name"])];
+    for message in document["messages"].as_array().expect("messages") {
+        names.push(text(&message["id"]));
+        names.extend(
+            message["fields"]
+                .as_array()
+                .expect("fields")
+                .iter()
+                .map(|f| text(&f["name"])),
+        );
+    }
+    walk(&mut document, &names, suffix);
+    std::fs::write(spec, document.to_string()).expect("write the spec");
+}
+
+#[test]
+fn given_names_with_line_breaks_and_quotes_when_testing_the_generated_crate_then_it_builds_and_passes() {
+    let dir = workdir("odd-names");
+    let spec = infer("modbus", &dir);
+    rename_with(&spec, "\n} not rust `\r\" */ \\\" \u{2028}not rust \u{202e}");
+    let crate_dir = dir.join("crate");
+    let emitted = emit_with_capture("modbus", &spec, &crate_dir);
+    assert!(emitted.status.success(), "{}", stderr(&emitted));
+    let run = cargo_test(&crate_dir);
+    assert!(
+        run.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&run.stdout),
+        stderr(&run)
+    );
+}
