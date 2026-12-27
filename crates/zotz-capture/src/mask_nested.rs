@@ -5,6 +5,7 @@
 use zotz_spec::SensitiveKind;
 
 use crate::mask_detect::{AUTH_HEADERS, COOKIE_HEADERS, Span, is_json_literal, is_secret_key};
+use crate::mask_guarded::Guard;
 use crate::mask_xml::element_kind;
 
 /// Backslashes before each quote: in the document itself, and in a string inside it, once to three times.
@@ -33,13 +34,26 @@ pub(crate) const PAIR_VALUES: &[&str] = &["value", "values", "val", "data", "tex
 
 /// What is masked in a list or an object.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Mode {
+pub(crate) enum Mode {
     /// Only what its own names say.
     Named,
     /// The items of a list and the entries in [`VALUE_NAMES`].
     Values(SensitiveKind),
+    /// The same, when they look like the value of the key.
+    Guarded(Guard),
     /// Every string and number, at any depth.
     All(SensitiveKind),
+}
+
+impl Mode {
+    /// The class of a value that is masked in this mode.
+    pub(crate) fn kind_of(self, value: &[u8]) -> Option<SensitiveKind> {
+        match self {
+            Self::Named => None,
+            Self::Values(kind) | Self::All(kind) => Some(kind),
+            Self::Guarded(guard) => guard.accepts(value).then_some(SensitiveKind::Credential),
+        }
+    }
 }
 
 struct Frame {
@@ -90,7 +104,7 @@ impl Frame {
             self.key = Some((start, end));
             return;
         }
-        if let Mode::Values(kind) | Mode::All(kind) = self.inner(data, false) {
+        if let Some(kind) = self.inner(data, false).kind_of(&data[start..end]) {
             spans.push(Span { start, end, kind });
         }
         if self.object {
@@ -109,13 +123,12 @@ impl Frame {
         self.after_separator = false;
     }
 
-    fn close(self, spans: &mut Vec<Span>) {
-        if let Some(Mode::Values(kind) | Mode::All(kind)) = self.pair {
-            spans.extend(
-                self.pair_values
-                    .into_iter()
-                    .map(|(start, end)| Span { start, end, kind }),
-            );
+    fn close(self, data: &[u8], spans: &mut Vec<Span>) {
+        if let Some(mode) = self.pair {
+            spans.extend(self.pair_values.into_iter().filter_map(|(start, end)| {
+                let kind = mode.kind_of(&data[start..end])?;
+                Some(Span { start, end, kind })
+            }));
         }
     }
 }
@@ -125,27 +138,21 @@ pub(crate) fn is_one_of(name: &[u8], names: &[&str]) -> bool {
 }
 
 /// What a name says about the list or object it holds; `None` when it is not a known key.
-fn mode_of(name: &[u8]) -> Option<Mode> {
+pub(crate) fn mode_of(name: &[u8]) -> Option<Mode> {
     if name.len() > MAX_NAME_BYTES {
         return None;
     }
     if is_one_of(name, AUTH_HEADERS) || is_one_of(name, COOKIE_HEADERS) {
         return Some(Mode::All(SensitiveKind::Credential));
     }
-    let kind = element_kind(name)?;
+    let Some(kind) = element_kind(name) else {
+        return Guard::of(name).map(Mode::Guarded);
+    };
     if is_secret_key(name) {
         Some(Mode::All(kind))
     } else {
         // `key1` and `user_2` number other things too.
         (!name.last().is_some_and(u8::is_ascii_digit)).then_some(Mode::Values(kind))
-    }
-}
-
-/// The class of the value in a pair with `name`; `None` when the name is not a known key.
-pub(crate) fn pair_kind(name: &[u8]) -> Option<SensitiveKind> {
-    match mode_of(name)? {
-        Mode::Named => None,
-        Mode::Values(kind) | Mode::All(kind) => Some(kind),
     }
 }
 
@@ -284,7 +291,7 @@ fn walk(data: &[u8], open: usize, level: usize, mode: Mode, spans: &mut Vec<Span
             }
             b'}' | b']' => {
                 if let Some(frame) = frames.pop() {
-                    frame.close(spans);
+                    frame.close(data, spans);
                 }
                 index += 1;
             }
@@ -335,7 +342,7 @@ fn walk(data: &[u8], open: usize, level: usize, mode: Mode, spans: &mut Vec<Span
         }
     }
     for frame in frames {
-        frame.close(spans);
+        frame.close(data, spans);
     }
     index.min(data.len())
 }

@@ -18,16 +18,12 @@ const MAX_NAME_BYTES: usize = 64;
 /// Most spaces between that name and its separator.
 const MAX_PAIR_SPACES: usize = 8;
 /// What a longer name can have after a secret key (`password.value=a`).
-const VALUE_SUFFIXES: &[&str] = &[".value", ".val", ".text", ".content", ".data"];
-const PIN: &str = "pin";
-/// Fewest characters of a PIN.
-const MIN_PIN: usize = 4;
+const VALUE_SUFFIX: &str = ".value";
 /// Longest index between a key and its separator (`password[0]=`).
 const MAX_INDEX_BYTES: usize = 16;
 
 pub(crate) fn find_text_forms(data: &[u8], prefixes: &Prefixes<'_>, spans: &mut Vec<Span>) {
     find_url_credentials(data, spans);
-    find_pins(data, spans);
     let mut index = 0;
     while index < data.len() {
         let Some((length, kind)) = key_at(data, index) else {
@@ -81,60 +77,27 @@ fn key_at(data: &[u8], index: usize) -> Option<(usize, SensitiveKind)> {
         .or_else(|| longest(SERIAL_KEYS).map(|length| (length, SensitiveKind::Serial)))
 }
 
-/// The length of the [`VALUE_SUFFIXES`] that ends a name at `index`.
+/// The length of [`VALUE_SUFFIX`] when it ends a name at `index`.
 fn value_suffix(data: &[u8], index: usize) -> usize {
-    VALUE_SUFFIXES
-        .iter()
-        .filter(|suffix| starts_with_ignore_case(data, index, suffix))
-        .map(|suffix| suffix.len())
-        .find(|length| !data.get(index + length).copied().is_some_and(is_word))
-        .unwrap_or(0)
+    let end = index + VALUE_SUFFIX.len();
+    let ends_name = starts_with_ignore_case(data, index, VALUE_SUFFIX) && !data.get(end).copied().is_some_and(is_word);
+    if ends_name { VALUE_SUFFIX.len() } else { 0 }
 }
 
-/// Whether the value of a `pin` is a secret, and not the number or name of a pin of a chip (`13`, `GPIO13`, `PB_12`) or
-/// what it does (`output`).
-pub(crate) fn is_pin(value: &[u8]) -> bool {
-    let letters = value.iter().take_while(|byte| !byte.is_ascii_digit()).count();
-    let number = &value[letters..];
-    value.len() >= MIN_PIN && !number.is_empty() && !(number.len() < 3 && number.iter().all(u8::is_ascii_digit))
-}
-
-/// Whether the name is `pin`, or ends with it as a word (`user_pin`, `userPin`).
-pub(crate) fn is_pin_name(name: &[u8]) -> bool {
-    let Some(at) = name.len().checked_sub(PIN.len()) else {
-        return false;
+/// The value of the key at `start..end`, quoted or not, with `.value` after the key or not; `None` when it has none.
+pub(crate) fn guarded_value(data: &[u8], start: usize, end: usize) -> Option<(usize, usize)> {
+    let key = Key {
+        data,
+        start,
+        end: end + value_suffix(data, end),
+        kind: SensitiveKind::Credential,
+        secret: false,
     };
-    name[at..].eq_ignore_ascii_case(PIN.as_bytes()) && (at == 0 || !is_word(name[at - 1]) || camel_boundary(name, at))
-}
-
-/// `PIN=1234`, `"pin": "1234"`. The word has other uses, so the value has to look like one.
-fn find_pins(data: &[u8], spans: &mut Vec<Span>) {
-    let mut index = 0;
-    while index < data.len() {
-        let end = index + PIN.len();
-        if !starts_with_ignore_case(data, index, PIN)
-            || index > 0 && is_word(data[index - 1]) && !camel_boundary(data, index)
-        {
-            index += 1;
-            continue;
-        }
-        let kind = SensitiveKind::Credential;
-        let key = Key {
-            data,
-            start: index,
-            end,
-            kind,
-            secret: false,
-        };
-        let value = key.quoted_value().or_else(|| {
-            let (start, _) = key.plain_start()?;
-            value_extent(data, start)
-        });
-        if let Some((start, end)) = value.filter(|(start, end)| is_pin(&data[*start..*end])) {
-            spans.push(Span { start, end, kind });
-        }
-        index = end;
-    }
+    key.quoted_value().or_else(|| {
+        let (at, _) = key.plain_start()?;
+        let (start, end) = value_extent(data, at)?;
+        key.value(start, end)
+    })
 }
 
 struct Key<'a> {

@@ -15,22 +15,24 @@ sensitive), `--seed <N>` (reproducible mapping; random by default), `--json` (th
 
 ## What is masked
 
-- Credentials: the value after keys such as `user`, `pass`, `password`, `token`, `jwt`, `key`, `secret` in text and JSON, the
+- Credentials: the value after keys such as `user`, `pass`, `password`, `token`, `key`, `secret` in text and JSON, the
   text of XML elements named by them (`<Password>`, `<ns:Token>`), and authentication headers. The key can be the last
   word of a longer name (`new_password`, `authToken`, `<APIToken>`).
   - In JSON: also in lists and objects (`"password": ["a", "b"]`, `"token": {"value": "a"}`), in pairs
     (`{"name": "password", "value": "a"}`) and in JSON written inside a string (`{\"password\": ...}`). Under `user`,
     `login`, `key`, `auth` and `community`, which also name other things, an object has only its lists and the entries
-    called `value`, `data`, `text`, `content`, `name` or `id` masked, and the same goes for `jwt`. A key written with
-    codes (`"pass\u0077ord"`) is the same key.
+    called `value`, `data`, `text`, `content`, `name` or `id` masked. A key written with codes
+    (`"pass\u0077ord"`) is the same key.
   - In XML: also in pairs, in attributes (`<param name="password" value="a"/>`) and in elements
-    (`<name>password</name><value>a</value>`), and in the `value` right inside the named element
-    (`<Token><Value>a</Value></Token>`).
-  - In text: after `:`, `=`, `=>` or `:=`, also as `password.value=a`, and after `PASS` and `LOGIN`. When the key opens its line, the value
-    goes to the end of the line or to the next `name=` or `name: `, spaces and commas included.
+    (`<name>password</name><value>a</value>`), and in the `value` inside the named element
+    (`<Token><Value>a</Value></Token>`). The names are the ones of JSON pairs: `name`, `key`, `id`, `field`, `param`,
+    `parameter`, `attribute` and `property`, with `value`, `values`, `val`, `data`, `text` or `content`.
+  - In text: after `:`, `=`, `=>` or `:=`, also as `password.value=a`, and after `PASS` and `LOGIN`. When the key opens
+    its line, the value goes to the end of the line or to the next `name=` or `name: `, spaces and commas included.
   - Percent-encoded once or twice (`password%3Da`, `%22password%22%3A%5B%22a%22%5D`), in these forms except the commands.
-  - After `pin`, only a value that looks like a code: four characters or more, with a digit. The number or the name of a
-    pin of a chip (`"pin": 13`, `GPIO13`) stays.
+  - After `pin`, `pincode` and `pin_code`, only a value that looks like a code: four letters or digits or more, with a
+    digit, or groups of digits (`123-45-678`). Letters and then a number (`GPIO13`, `abc123`) can be a pin of a chip, so
+    they stay, and so does a short number (`"pin": 13`). After `jwt`, only a value with ten characters or more.
   - The user and the password of a URL (`rtsp://user:password@host`).
 - Serials: the value after keys such as `serial`, `serialNumber`, `deviceid`, `imei`, in the same forms, and constant
   alphanumeric identifiers in identification responses.

@@ -5,6 +5,7 @@
 use zotz_spec::SensitiveKind;
 
 use crate::mask_encoded::{MAX_DEPTH, decode_names, decode_runs};
+use crate::mask_guarded::find_guarded;
 use crate::mask_nested::find_json_containers;
 use crate::mask_text::find_text_forms;
 use crate::mask_xml::{Prefixes, find_xml_values};
@@ -36,7 +37,6 @@ pub(crate) const CREDENTIAL_KEYS: &[&str] = &[
     "key",
     "auth",
     "community",
-    "jwt",
 ];
 
 /// Chaves cujo valor identifica o dispositivo.
@@ -98,6 +98,7 @@ fn find_named(data: &[u8], depth: usize, mark: usize, spans: &mut Vec<Span>) {
     find_xml_values(data, spans);
     find_json_containers(data, spans);
     find_text_forms(data, &prefixes, spans);
+    find_guarded(data, spans);
     if depth < MAX_DEPTH {
         for run in decode_runs(data).into_iter().chain(decode_names(data)) {
             let mut inside = Vec::new();
@@ -740,6 +741,13 @@ mod tests {
             "PIN=%",
             r#"{"d":"{\"user_pin\":\"%\"}"}"#,
             "userPin: %",
+            "pin.value=%",
+            "pin_code=%",
+            "httpPin: pin: %",
+            r#"{"pin":["%"]}"#,
+            r#"{"pin":{"value":"%"}}"#,
+            r#"{"name":"pin","value":"%"}"#,
+            r#"{"jwt":{"value":"%"}}"#,
             "password.value=%",
             r#"{"token.value": "%"}"#,
             r#"{"pass\u0077ord":"%"}"#,
@@ -828,10 +836,15 @@ mod tests {
                 r#"{"jwt":{"enabled":true,"ttl":3600}}"#,
             ),
             (
-                "the password.txt file, password.value",
-                "the password.txt file, password.value",
+                "the password.txt file, password.value, token.data: 5",
+                "the password.txt file, password.value, token.data: 5",
             ),
             ("password|token|user", "password|token|user"),
+            ("jwt: enabled, pin: 13.5mm", "jwt: enabled, pin: 13.5mm"),
+            (
+                r#"{"pin": {"id": 13, "mode": 1000}}"#,
+                r#"{"pin": {"id": 13, "mode": 1000}}"#,
+            ),
             (
                 r#"{"n\u0061me":"caf\u00e9 \u0061","password":"ab"}"#,
                 r#"{"n\u0061me":"caf\u00e9 \u0061","password":"**"}"#,

@@ -7,14 +7,19 @@ use std::collections::HashSet;
 use zotz_spec::SensitiveKind;
 
 use crate::mask_detect::{Span, camel_boundary, is_secret_key, key_kind};
-use crate::mask_nested::{PAIR_NAMES, PAIR_VALUES, backslashes, is_one_of, is_space, pair_kind, quote_at, string_end};
-use crate::mask_text::{is_pin, is_pin_name};
+use crate::mask_guarded::Guard;
+use crate::mask_nested::{
+    Mode, PAIR_NAMES, PAIR_VALUES, backslashes, is_one_of, is_space, mode_of, quote_at, string_end,
+};
 
 /// Longest element name that is read.
 const MAX_NAME_BYTES: usize = 128;
 
 const COMMENT: (&[u8], &[u8]) = (b"<!--", b"-->");
 const CDATA: (&[u8], &[u8]) = (b"<![CDATA[", b"]]>");
+
+/// Attribute values that are a setting (`<control name="auth" value="enabled"/>`).
+const STATES: &[&str] = &["enabled", "disabled", "true", "false", "on", "off", "yes", "no"];
 
 const DECLARATION: &[u8] = b"xmlns:";
 
@@ -68,79 +73,115 @@ fn name_at(data: &[u8], start: usize) -> &[u8] {
     &data[start..start + length]
 }
 
-/// Adds the text directly inside each element whose local name is a key, without the space around it.
+/// Adds the text directly inside each element whose local name is a key, without the space around it, and the values of
+/// name and value pairs.
 pub(crate) fn find_xml_values(data: &[u8], spans: &mut Vec<Span>) {
     let last_comment_end = rfind(data, COMMENT.1);
     let mut index = 0;
-    // What the element before this one says about its value, and where this one has to start.
-    let mut named: Option<(Named, usize)> = None;
+    let mut named: Option<Named> = None;
     while let Some(open) = find(data, index, b"<") {
         index = open + 1;
+        if data.get(index) == Some(&b'/') {
+            named = named.and_then(Named::closed);
+            continue;
+        }
         let mut local = name_at(data, index);
         index += local.len();
         if data.get(index) == Some(&b':') {
             local = name_at(data, index + 1);
             index += 1 + local.len();
         }
-        let before = named.take().filter(|(_, at)| *at == open).map(|(named, _)| named);
-        let attributes = pair_in_attributes(data, index, spans);
+        if local.is_empty() {
+            continue;
+        }
+        let tag = &data[open + 1..index];
+        let of_text = pair_in_attributes(data, index, spans);
         let Some(content) = content_start(data, index) else {
             continue;
         };
-        if let Some(kind) = element_kind(local) {
-            index = text_of(data, content, last_comment_end, kind, spans);
-            let child = skip_spaces_and_breaks(data, content);
-            if index == child && is_secret_key(local) {
-                named = Some((Named::Secret(kind), child));
+        let beside = named.filter(|named| named.depth == 0);
+        named = named.map(Named::opened);
+        if is_one_of(local, PAIR_VALUES)
+            && let Some(by) = beside
+        {
+            index = add_text(data, content, last_comment_end, by.mode, spans);
+            continue;
+        }
+        if is_one_of(local, PAIR_NAMES) {
+            let length = data[content..].iter().position(|byte| *byte == b'<').unwrap_or(0);
+            let mode = mode_of(data[content..content + length].trim_ascii());
+            // The name of another pair, unless this is the name of the element around it.
+            if mode.is_some() || beside.is_some_and(|named| !named.around) {
+                named = mode.map(|mode| Named {
+                    mode,
+                    depth: 1,
+                    around: false,
+                });
             }
-        } else if let Some(by) = before.filter(|_| is_one_of(local, PAIR_VALUES)).or(attributes) {
+        }
+        let own = element_kind(local)
+            .map(Mode::Values)
+            .or_else(|| Guard::of(local).map(Mode::Guarded));
+        if let Some(mode) = own {
+            index = add_text(data, content, last_comment_end, mode, spans);
+        } else if let Some(mode) = of_text {
+            // Only when the element holds nothing else: `<input name="token">` is never closed.
             let mut found = Vec::new();
-            index = text_of(data, content, last_comment_end, by.kind(), &mut found);
-            spans.extend(found.into_iter().filter(|span| by.accepts(&data[span.start..span.end])));
-        } else if is_one_of(local, PAIR_NAMES) {
-            let end = content + data[content..].iter().position(|byte| *byte == b'<').unwrap_or(0);
-            let closed = data[end..].starts_with(b"</").then(|| find(data, end, b">")).flatten();
-            if let (Some(by), Some(closed)) = (Named::by(data[content..end].trim_ascii()), closed) {
-                named = Some((by, skip_spaces_and_breaks(data, closed + 1)));
-                index = closed + 1;
+            index = add_text(data, content, last_comment_end, mode, &mut found);
+            if data[index..]
+                .strip_prefix(b"</")
+                .is_some_and(|end| end.starts_with(tag))
+            {
+                spans.append(&mut found);
             }
+        }
+        let secret = is_secret_key(local) || matches!(own, Some(Mode::Guarded(_)));
+        if let Some(mode) = own.filter(|_| secret).or(of_text) {
+            named = Some(Named {
+                mode,
+                depth: 0,
+                around: true,
+            });
         }
     }
 }
 
-/// What a name says about the value of its pair.
+/// What a name says about the elements that follow it, until the element around them ends.
 #[derive(Clone, Copy)]
-enum Named {
-    Secret(SensitiveKind),
-    Pin,
+struct Named {
+    mode: Mode,
+    /// Elements open between the name and here.
+    depth: usize,
+    /// It is the name of the element around, not of one beside the value.
+    around: bool,
 }
 
 impl Named {
-    fn by(name: &[u8]) -> Option<Self> {
-        if name.len() > MAX_NAME_BYTES {
-            return None;
-        }
-        pair_kind(name)
-            .map(Self::Secret)
-            .or_else(|| is_pin_name(name).then_some(Self::Pin))
-    }
-
-    fn kind(self) -> SensitiveKind {
-        match self {
-            Self::Secret(kind) => kind,
-            Self::Pin => SensitiveKind::Credential,
+    fn opened(self) -> Self {
+        Self {
+            depth: self.depth + 1,
+            ..self
         }
     }
 
-    fn accepts(self, value: &[u8]) -> bool {
-        match self {
-            Self::Secret(_) => true,
-            Self::Pin => is_pin(value),
-        }
+    fn closed(self) -> Option<Self> {
+        let depth = self.depth.checked_sub(1)?;
+        Some(Self { depth, ..self })
     }
 }
 
-fn skip_spaces_and_breaks(data: &[u8], mut at: usize) -> usize {
+/// [`text_of`] for the values that are masked in `mode`.
+fn add_text(data: &[u8], index: usize, last_comment_end: Option<usize>, mode: Mode, spans: &mut Vec<Span>) -> usize {
+    let mut found = Vec::new();
+    let end = text_of(data, index, last_comment_end, SensitiveKind::Credential, &mut found);
+    spans.extend(found.into_iter().filter_map(|span| {
+        let kind = mode.kind_of(&data[span.start..span.end])?;
+        Some(Span { kind, ..span })
+    }));
+    end
+}
+
+fn skip_blank(data: &[u8], mut at: usize) -> usize {
     while data.get(at).copied().is_some_and(is_space) {
         at += 1;
     }
@@ -148,56 +189,58 @@ fn skip_spaces_and_breaks(data: &[u8], mut at: usize) -> usize {
 }
 
 /// Adds the value of a tag with a name and a value (`<param name="password" value="a"/>`), given the end of the name of
-/// the tag. Without a value in the attributes, returns what a `name` that is a secret says about the text of the element.
-fn pair_in_attributes(data: &[u8], name_end: usize, spans: &mut Vec<Span>) -> Option<Named> {
+/// the tag. Without a value in the attributes, returns what the name of a secret says about what the element holds.
+fn pair_in_attributes(data: &[u8], name_end: usize, spans: &mut Vec<Span>) -> Option<Mode> {
     let mut at = name_end;
     // A `<` is not valid in an attribute: a tag with one was cut before it.
     let tag_end = find(data, name_end, b"<").unwrap_or(data.len());
+    let data = &data[..tag_end];
     let mut by = None;
     let mut of_text = None;
     let mut values = Vec::new();
     while data.get(at).copied().is_some_and(is_space) {
-        at = skip_spaces_and_breaks(data, at);
+        at = skip_blank(data, at);
         let mut name = name_at(data, at);
         at += name.len();
         if data.get(at) == Some(&b':') {
             name = name_at(data, at + 1);
             at += 1 + name.len();
         }
-        at = skip_spaces_and_breaks(data, at);
-        if name.is_empty() || data.get(at) != Some(&b'=') {
+        if name.is_empty() {
             break;
         }
-        at = skip_spaces_and_breaks(data, at + 1);
+        let separator = skip_blank(data, at);
+        if data.get(separator) != Some(&b'=') {
+            // An attribute without a value (`disabled`).
+            continue;
+        }
+        at = skip_blank(data, separator + 1);
         let level = backslashes(data, at);
         let Some(quote) = quote_at(data, at, level) else { break };
         let start = at + level + 1;
-        let end = string_end(&data[..tag_end], start, quote, level).unwrap_or(tag_end);
+        let end = string_end(data, start, quote, level).unwrap_or(tag_end);
         let value = &data[start..end];
         if is_one_of(name, PAIR_NAMES) {
-            by = by.or_else(|| Named::by(value));
-            if name.eq_ignore_ascii_case(b"name") && is_secret_key(value) {
+            let secret = is_secret_key(value) || Guard::of(value).is_some();
+            // An `id` names the element too (`<button id="login" value="Sign in">`).
+            let mode = mode_of(value).filter(|_| secret || !name.eq_ignore_ascii_case(b"id"));
+            by = by.or(mode);
+            if secret && (name.eq_ignore_ascii_case(b"name") || name.eq_ignore_ascii_case(b"key")) {
                 of_text = by;
             }
         } else if is_one_of(name, PAIR_VALUES) && start < end {
             values.push((start, end));
         }
         at = end + level + 1;
-        if at >= tag_end {
-            break;
-        }
     }
     if values.is_empty() {
         return of_text;
     }
     let by = by?;
-    let found = values
-        .into_iter()
-        .filter(|(start, end)| by.accepts(&data[*start..*end]));
-    spans.extend(found.map(|(start, end)| Span {
-        start,
-        end,
-        kind: by.kind(),
+    spans.extend(values.into_iter().filter_map(|(start, end)| {
+        let value = &data[start..end];
+        let kind = by.kind_of(value).filter(|_| !is_one_of(value, STATES))?;
+        Some(Span { start, end, kind })
     }));
     None
 }
@@ -384,7 +427,25 @@ mod tests {
             (r#"<param name="password" value="<a b="c""#, &[]),
             (r#"<param name="mode" value="fast"/><value>1</value>"#, &[]),
             (r#"<a name="login">Sign in</a><div id="password">Help</div>"#, &[]),
-            ("<name>password</name>text<value>1</value>", &[]),
+            (
+                "<name>password</name>\\n<!-- a --><type>b</type><value>S1</value>",
+                &["S1"],
+            ),
+            ("<item><name>password</name></item><value>1</value>", &[]),
+            ("<name>token</name><name>mode</name><value>1</value>", &[]),
+            ("<key>password</key><value>S1</value>", &["password", "S1"]),
+            (
+                r#"<entry key="password">S1</entry><input name="token">Text</b>"#,
+                &["S1"],
+            ),
+            (r#"<property name="password"><value>S1</value></property>"#, &["S1"]),
+            (r#"<input disabled name="password" value="S1">"#, &["S1"]),
+            ("<Token><Type>a</Type><Value>S1</Value></Token>", &["S1"]),
+            ("<pin>4821</pin><pin>13</pin><key1>S1</key1>", &["4821", "S1"]),
+            (
+                r#"<control name="auth" value="enabled"/><button id="login" value="Go">"#,
+                &[],
+            ),
         ] {
             assert_eq!(found(text), expected, "{text}");
         }
