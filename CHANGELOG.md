@@ -1,8 +1,24 @@
 # Changelog
 
-All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/) (pre-1.0: minor versions may break the API).
+All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/) (before 1.0, a minor version could break the API).
 
 ## [Unreleased]
+
+## [1.0.0-rc.1] - 2026-12-27
+
+Release candidate of 1.0, to be used for real before it is called stable. The specification format, the commands and the hooks are the same as in 0.6.1, and nothing has to be converted. The latest stable version is still 0.6.1, and it is the one the README installs. To use the candidate, download the binary and `SHA256SUMS` from this release, and use `v1.0.0-rc.1` as the tag of generated simulators (`--zotz-rev`).
+
+Coming from 0.5, follow the [upgrade guide](https://github.com/The-Hades-Organization/Zotz/blob/v1.0.0-rc.1/docs/upgrading.md). A generated simulator gets the fixes of 0.6.1 only when you build it again. If something that worked stops working, please [open an issue](https://github.com/The-Hades-Organization/Zotz/issues), without captures of private devices.
+
+### Added
+
+- [docs/upgrading.md](https://github.com/The-Hades-Organization/Zotz/blob/v1.0.0-rc.1/docs/upgrading.md): how to move from 0.5 to a newer version. CI checks it with the published 0.5.2 binary, whose specifications, relay recordings and generated simulator have to keep working.
+- [docs/releasing.md](https://github.com/The-Hades-Organization/Zotz/blob/v1.0.0-rc.1/docs/releasing.md), and a CI job that packages every crate. The crates are not on crates.io yet.
+
+### Changed
+
+- `tokio` is updated to 1.55.0.
+- The error of `emit simulator` without `--zotz-path` or `--zotz-git` says only what is missing.
 
 ## [0.6.1] - 2026-12-27
 

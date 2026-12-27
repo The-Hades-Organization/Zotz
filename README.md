@@ -10,7 +10,7 @@ Zotz turns captured traffic into a device simulator. Give it a pcap of a device 
 
 [Website](https://zotz-hades.vercel.app)
 
-> **Status:** pre-1.0, current version 0.6.1. The specification file, the command line and the hooks are [stable](docs/stability.md). Fidelity depends on the protocol: see the [measured results](#measured-results) before relying on a simulator. Known limits are in [CHANGELOG.md](CHANGELOG.md) and the next steps in [docs/roadmap.md](docs/roadmap.md).
+> **Status:** release candidate of 1.0. The latest stable version is 0.6.1, and the candidate is [1.0.0-rc.1](https://github.com/The-Hades-Organization/Zotz/releases/tag/v1.0.0-rc.1). The specification file, the command line and the hooks are [stable](docs/stability.md). Fidelity depends on the protocol: see the [measured results](#measured-results) before relying on a simulator. Known limits are in [CHANGELOG.md](CHANGELOG.md) and the next steps in [docs/roadmap.md](docs/roadmap.md).
 
 The project was called Camazotz until version 0.5.0. *Zotz* is the word for bat in several Mayan languages, and Camazotz is the bat god of Xibalba. A bat understands a space it cannot see from the echo that comes back; Zotz does the same with protocols.
 
@@ -27,10 +27,12 @@ install -Dm755 zotz-x86_64-unknown-linux-musl ~/.local/bin/zotz
 On aarch64, replace `x86_64` with `aarch64`. `~/.local/bin` has to be in your `PATH`. You can also build it from the repository with Rust 1.88 or newer. CI only tests Linux:
 
 ```sh
-git clone https://github.com/The-Hades-Organization/Zotz zotz
+git clone --branch v0.6.1 https://github.com/The-Hades-Organization/Zotz zotz
 cd zotz
 cargo install --locked --path crates/zotz
 ```
+
+These commands install the stable version. To try the candidate, use `releases/download/v1.0.0-rc.1` instead of `releases/latest/download` in the first one, and `v1.0.0-rc.1` wherever this page says `v0.6.1`.
 
 The binary has every command, with these limits:
 

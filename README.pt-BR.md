@@ -10,7 +10,7 @@ O Zotz transforma tráfego capturado em um simulador do dispositivo. Você entre
 
 [Site](https://zotz-hades.vercel.app/pt-br/)
 
-> **Estado:** pré-1.0, versão atual 0.6.1. O arquivo de especificação, a linha de comando e os ganchos são [estáveis](docs/stability.md). A fidelidade varia com o protocolo: veja os [resultados medidos](#resultados-medidos) antes de depender de um simulador. Os limites conhecidos estão no [CHANGELOG.md](CHANGELOG.md) e os próximos passos em [docs/roadmap.md](docs/roadmap.md).
+> **Estado:** candidata à 1.0. A última versão estável é a 0.6.1, e a candidata é a [1.0.0-rc.1](https://github.com/The-Hades-Organization/Zotz/releases/tag/v1.0.0-rc.1). O arquivo de especificação, a linha de comando e os ganchos são [estáveis](docs/stability.md). A fidelidade varia com o protocolo: veja os [resultados medidos](#resultados-medidos) antes de depender de um simulador. Os limites conhecidos estão no [CHANGELOG.md](CHANGELOG.md) e os próximos passos em [docs/roadmap.md](docs/roadmap.md).
 
 O projeto se chamava Camazotz até a versão 0.5.0. *Zotz* quer dizer morcego em várias línguas maias, e Camazotz é o deus-morcego do Xibalbá. O morcego entende um espaço que não vê pelo eco que volta; o Zotz faz o mesmo com protocolos.
 
@@ -27,10 +27,12 @@ install -Dm755 zotz-x86_64-unknown-linux-musl ~/.local/bin/zotz
 Em aarch64, troque `x86_64` por `aarch64`. O `~/.local/bin` precisa estar no `PATH`. Também dá para compilar a partir do repositório com Rust 1.88 ou mais novo. O CI só testa no Linux:
 
 ```sh
-git clone https://github.com/The-Hades-Organization/Zotz zotz
+git clone --branch v0.6.1 https://github.com/The-Hades-Organization/Zotz zotz
 cd zotz
 cargo install --locked --path crates/zotz
 ```
+
+Estes comandos instalam a versão estável. Para experimentar a candidata, use `releases/download/v1.0.0-rc.1` no lugar de `releases/latest/download` no primeiro, e `v1.0.0-rc.1` onde esta página diz `v0.6.1`.
 
 O binário tem todos os comandos, com estes limites:
 

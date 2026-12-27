@@ -1,6 +1,6 @@
 # Roadmap
 
-Features by version. v0.1.0 delivers fidelity N0–N1, v0.2.0 delivers N2–N4, v0.2.1 fixes the choice of the recorded response, v0.3.0 widens coverage offline (from captures and recordings), v0.3.1 closes limits of v0.3.0 and frames two more kinds of stream, v0.3.2 fixes pairing, chunked bodies, password proofs and gaps of `compare`, v0.3.3 fixes the typing of text protocols, pairing across connections and the choice among recorded replies, v0.4.0 turns the simulator into a crate and a ready executable with every option of `simulate`, v0.5.0 adds the simulator manager and makes large fleets lighter, v0.6.0 fixes the surfaces that stay stable. Active modes and other buses come after 1.0. See [fidelity.md](fidelity.md) for the levels.
+Features by version. v0.1.0 delivers fidelity N0–N1, v0.2.0 delivers N2–N4, v0.2.1 fixes the choice of the recorded response, v0.3.0 widens coverage offline (from captures and recordings), v0.3.1 closes limits of v0.3.0 and frames two more kinds of stream, v0.3.2 fixes pairing, chunked bodies, password proofs and gaps of `compare`, v0.3.3 fixes the typing of text protocols, pairing across connections and the choice among recorded replies, v0.4.0 turns the simulator into a crate and a ready executable with every option of `simulate`, v0.5.0 adds the simulator manager and makes large fleets lighter, v0.6.0 fixes the surfaces that stay stable, v1.0.0 keeps them after a period of real use. Active modes and other buses come after 1.0. See [fidelity.md](fidelity.md) for the levels.
 
 ## v0.1.0: validated replay (N0–N1)
 
@@ -166,6 +166,15 @@ No new kind of analysis. The surfaces other people build on stop moving.
 | Specification | Files of earlier schema versions are read |
 | Simulator | Channels whose ports collide are refused before any port is opened |
 | Validation | Fidelity on the corpus recorded per version and checked in CI ([fidelity.md](fidelity.md#measured-on-the-corpus)) |
+
+## v1.0.0: release candidate since 2026-12-27
+
+No new feature. 1.0.0 follows the candidate after two weeks of real use without a serious regression.
+
+| Area | Change |
+|---|---|
+| Upgrade | Guide from 0.5 ([upgrading.md](upgrading.md)), checked in CI with the published 0.5.2 |
+| Packaging | The crates are packaged in CI; the first publication on crates.io is 1.0.0 ([releasing.md](releasing.md)) |
 
 ## After 1.0
 
