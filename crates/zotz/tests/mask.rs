@@ -146,14 +146,17 @@ fn mask_reports_json_without_values() {
     let input = dir.join("in.pcap");
     synthetic_capture(&input);
 
-    let result = zotz(&["mask", "--json", "-o", as_str(&dir.join("out.pcap")), as_str(&input)]);
+    for command in [&["mask"][..], &["export", "--sanitize"][..]] {
+        let output = dir.join("out.pcap");
+        let result = zotz(&[command, &["--json", "-o", as_str(&output), as_str(&input)]].concat());
 
-    let printed = String::from_utf8_lossy(&result.stdout);
-    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
-    let document: serde_json::Value = serde_json::from_str(&printed).expect("the output is one JSON document");
-    assert!(document["masked"].is_object(), "{printed}");
-    assert!(String::from_utf8_lossy(&result.stderr).contains("Wrote "));
-    assert!(!printed.contains(SECRET), "{printed}");
+        let printed = String::from_utf8_lossy(&result.stdout);
+        assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+        let document: serde_json::Value = serde_json::from_str(&printed).expect("the output is one JSON document");
+        assert!(document["masked"].is_object(), "{printed}");
+        assert!(String::from_utf8_lossy(&result.stderr).contains("Wrote "));
+        assert!(!printed.contains(SECRET), "{printed}");
+    }
 }
 
 #[test]
