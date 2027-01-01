@@ -14,6 +14,8 @@ O Zotz transforma tráfego capturado em um simulador do dispositivo. Você entre
 
 O projeto se chamava Camazotz até a versão 0.5.0. *Zotz* quer dizer morcego em várias línguas maias, e Camazotz é o deus-morcego do Xibalbá. O morcego entende um espaço que não vê pelo eco que volta; o Zotz faz o mesmo com protocolos.
 
+Se esta ferramenta foi útil para você, considere deixar uma ⭐: ajuda outras pessoas a encontrá-la.
+
 ## Instalação
 
 No Linux, x86_64 ou aarch64, baixe o binário da [última release](https://github.com/The-Hades-Organization/Zotz/releases/latest). Ele é estático: não precisa do Rust nem de uma versão específica da glibc.

@@ -14,6 +14,8 @@ Zotz turns captured traffic into a device simulator. Give it a pcap of a device 
 
 The project was called Camazotz until version 0.5.0. *Zotz* is the word for bat in several Mayan languages, and Camazotz is the bat god of Xibalba. A bat understands a space it cannot see from the echo that comes back; Zotz does the same with protocols.
 
+If this tool is useful to you, consider leaving a ⭐: it helps other people find it.
+
 ## Install
 
 On Linux, x86_64 or aarch64, download the binary of the [latest release](https://github.com/The-Hades-Organization/Zotz/releases/latest). It is static, so it needs neither Rust nor a particular glibc:
